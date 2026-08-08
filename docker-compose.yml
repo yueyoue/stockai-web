@@ -34,7 +34,7 @@ services:
       - redis_data:/data
 
   backend:
-    image: ghcr.io/yueyoue/stockai-web:latest
+    image: ghcr.1ms.run/yueyoue/stockai-web:latest
     container_name: stockai-backend
     restart: unless-stopped
     ports:

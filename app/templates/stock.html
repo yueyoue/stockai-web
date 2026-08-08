@@ -27,11 +27,120 @@
         <div class="flex space-x-2">
             <button onclick="loadKline(30)" class="px-3 py-1 text-sm bg-gray-700 hover:bg-blue-600 rounded">30日</button>
             <button onclick="loadKline(60)" class="px-3 py-1 text-sm bg-gray-700 hover:bg-blue-600 rounded">60日</button>
-            <button onclick="loadKline(120)" class="px-3 py-1 text-sm bg-gray-700 hover:bg-blue-600 rounded selected">120日</button>
+            <button onclick="loadKline(120)" class="px-3 py-1 text-sm bg-gray-700 hover:bg-blue-600 rounded">120日</button>
             <button onclick="loadKline(250)" class="px-3 py-1 text-sm bg-gray-700 hover:bg-blue-600 rounded">250日</button>
         </div>
     </div>
     <div id="kline-chart" style="height: 500px;"></div>
+</div>
+
+<!-- 基本面分析面板 -->
+<div class="card mb-4">
+    <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-semibold">📊 基本面分析</h3>
+        <button onclick="syncFinancial()" id="btn-sync-fin" class="px-4 py-1 text-sm bg-blue-600 hover:bg-blue-700 rounded">同步财务数据</button>
+    </div>
+
+    <!-- 综合评级 -->
+    <div id="rating-section" class="mb-6 hidden">
+        <div class="flex items-center space-x-4 mb-4">
+            <div id="rating-badge" class="text-4xl font-bold">--</div>
+            <div>
+                <div id="rating-text" class="text-lg font-semibold">--</div>
+                <div id="rating-score" class="text-gray-400">综合评分: --</div>
+            </div>
+        </div>
+        <div id="rating-details" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+    </div>
+
+    <!-- 核心指标 -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="bg-gray-800 rounded p-4 text-center">
+            <div class="text-gray-400 text-xs mb-1">PE(TTM)</div>
+            <div class="text-2xl font-bold" id="fin-pe">--</div>
+            <div class="text-xs text-gray-500" id="fin-pe-note"></div>
+        </div>
+        <div class="bg-gray-800 rounded p-4 text-center">
+            <div class="text-gray-400 text-xs mb-1">PB</div>
+            <div class="text-2xl font-bold" id="fin-pb">--</div>
+        </div>
+        <div class="bg-gray-800 rounded p-4 text-center">
+            <div class="text-gray-400 text-xs mb-1">ROE</div>
+            <div class="text-2xl font-bold" id="fin-roe">--</div>
+        </div>
+        <div class="bg-gray-800 rounded p-4 text-center">
+            <div class="text-gray-400 text-xs mb-1">总市值</div>
+            <div class="text-2xl font-bold" id="fin-mv">--</div>
+        </div>
+    </div>
+
+    <!-- 盈利能力 -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+        <div>
+            <h4 class="text-md font-semibold mb-3 text-gray-300">💰 盈利能力</h4>
+            <div class="space-y-3">
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400">毛利率</span>
+                    <div class="flex items-center space-x-2">
+                        <div class="w-32 bg-gray-700 rounded-full h-2"><div id="bar-gm" class="h-2 rounded-full bg-blue-500" style="width:0%"></div></div>
+                        <span id="fin-gm" class="w-16 text-right">--</span>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400">净利率</span>
+                    <div class="flex items-center space-x-2">
+                        <div class="w-32 bg-gray-700 rounded-full h-2"><div id="bar-nm" class="h-2 rounded-full bg-green-500" style="width:0%"></div></div>
+                        <span id="fin-nm" class="w-16 text-right">--</span>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400">ROE</span>
+                    <div class="flex items-center space-x-2">
+                        <div class="w-32 bg-gray-700 rounded-full h-2"><div id="bar-roe" class="h-2 rounded-full bg-yellow-500" style="width:0%"></div></div>
+                        <span id="fin-roe2" class="w-16 text-right">--</span>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400">营收增速</span>
+                    <span id="fin-rev-g" class="w-16 text-right">--</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400">净利增速</span>
+                    <span id="fin-profit-g" class="w-16 text-right">--</span>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <h4 class="text-md font-semibold mb-3 text-gray-300">⚠️ 风险排雷</h4>
+            <div class="space-y-3">
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400">资产负债率</span>
+                    <div class="flex items-center space-x-2">
+                        <div class="w-32 bg-gray-700 rounded-full h-2"><div id="bar-debt" class="h-2 rounded-full" style="width:0%"></div></div>
+                        <span id="fin-debt" class="w-16 text-right">--</span>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400">PS(TTM)</span>
+                    <span id="fin-ps" class="w-16 text-right">--</span>
+                </div>
+                <div id="risk-alerts" class="mt-4 space-y-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 营收利润趋势图 -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="card">
+            <h4 class="text-md font-semibold mb-3 text-gray-300">📈 营收利润趋势</h4>
+            <div id="profit-chart" style="height: 300px;"></div>
+        </div>
+        <div class="card">
+            <h4 class="text-md font-semibold mb-3 text-gray-300">📊 ROE历史趋势</h4>
+            <div id="roe-chart" style="height: 300px;"></div>
+        </div>
+    </div>
 </div>
 
 <!-- 技术指标 -->
@@ -55,12 +164,6 @@
         <h3 class="text-lg font-semibold mb-4">📊 布林带</h3>
         <div id="boll-chart" style="height: 250px;"></div>
     </div>
-</div>
-
-<!-- 基本面 & 研报 -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-    <div class="card"><h3 class="text-lg font-semibold mb-4">🤖 AI投研报告</h3><p class="text-gray-400">AI分析功能开发中...</p></div>
-    <div class="card"><h3 class="text-lg font-semibold mb-4">📋 卖方研报</h3><p class="text-gray-400">研报聚合功能开发中...</p></div>
 </div>
 
 <script>
@@ -110,7 +213,7 @@ async function loadKline(days) {
 
     if (!klineChart) klineChart = echarts.init(document.getElementById('kline-chart'));
 
-    const option = {
+    klineChart.setOption({
         animation: false,
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
         legend: { data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60'], textStyle: { color: '#94a3b8' }, top: 0 },
@@ -119,32 +222,27 @@ async function loadKline(days) {
         yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: '#1e293b' } }, axisLabel: { color: '#64748b' } },
         dataZoom: [{ type: 'inside', start: 0, end: 100 }, { type: 'slider', start: 0, end: 100, bottom: 10 }],
         series: [
-            {
-                name: 'K线', type: 'candlestick',
-                data: klines.map(k => [k.open, k.close, k.low, k.high]),
-                itemStyle: { color: stockUp, color0: stockDown, borderColor: stockUp, borderColor0: stockDown }
-            },
+            { name: 'K线', type: 'candlestick', data: klines.map(k => [k.open, k.close, k.low, k.high]),
+              itemStyle: { color: stockUp, color0: stockDown, borderColor: stockUp, borderColor0: stockDown } },
             { name: 'MA5', type: 'line', data: ma5, smooth: true, lineStyle: { width: 1 }, symbol: 'none', itemStyle: { color: '#f59e0b' } },
             { name: 'MA10', type: 'line', data: ma10, smooth: true, lineStyle: { width: 1 }, symbol: 'none', itemStyle: { color: '#3b82f6' } },
             { name: 'MA20', type: 'line', data: ma20, smooth: true, lineStyle: { width: 1 }, symbol: 'none', itemStyle: { color: '#a855f7' } },
             { name: 'MA60', type: 'line', data: ma60, smooth: true, lineStyle: { width: 1 }, symbol: 'none', itemStyle: { color: '#6ee7b7' } },
         ]
-    };
-    klineChart.setOption(option);
+    });
 
     // 同步加载其他指标
-    loadMACD(json.macd, dates);
-    loadKDJ(json.kdj, dates);
-    loadRSI(json.rsi, dates);
-    loadBOLL(json.boll, dates);
+    loadMACD(json.macd);
+    loadKDJ(json.kdj);
+    loadRSI(json.rsi);
+    loadBOLL(json.boll);
 }
 
-function loadMACD(data, dates) {
+function loadMACD(data) {
     if (!data || !data.dates) return;
     const chart = echarts.init(document.getElementById('macd-chart'));
     chart.setOption({
-        animation: false,
-        tooltip: { trigger: 'axis' },
+        animation: false, tooltip: { trigger: 'axis' },
         legend: { data: ['DIF', 'DEA', 'MACD'], textStyle: { color: '#94a3b8' }, top: 0 },
         grid: { left: 60, right: 20, top: 30, bottom: 30 },
         xAxis: { type: 'category', data: data.dates, axisLabel: { show: false } },
@@ -157,12 +255,11 @@ function loadMACD(data, dates) {
     });
 }
 
-function loadKDJ(data, dates) {
+function loadKDJ(data) {
     if (!data || !data.dates) return;
     const chart = echarts.init(document.getElementById('kdj-chart'));
     chart.setOption({
-        animation: false,
-        tooltip: { trigger: 'axis' },
+        animation: false, tooltip: { trigger: 'axis' },
         legend: { data: ['K', 'D', 'J'], textStyle: { color: '#94a3b8' }, top: 0 },
         grid: { left: 60, right: 20, top: 30, bottom: 30 },
         xAxis: { type: 'category', data: data.dates, axisLabel: { show: false } },
@@ -175,12 +272,11 @@ function loadKDJ(data, dates) {
     });
 }
 
-function loadRSI(data, dates) {
+function loadRSI(data) {
     if (!data || !data.dates) return;
     const chart = echarts.init(document.getElementById('rsi-chart'));
     chart.setOption({
-        animation: false,
-        tooltip: { trigger: 'axis' },
+        animation: false, tooltip: { trigger: 'axis' },
         legend: { data: ['RSI6', 'RSI12', 'RSI24'], textStyle: { color: '#94a3b8' }, top: 0 },
         grid: { left: 60, right: 20, top: 30, bottom: 30 },
         xAxis: { type: 'category', data: data.dates, axisLabel: { show: false } },
@@ -193,12 +289,11 @@ function loadRSI(data, dates) {
     });
 }
 
-function loadBOLL(data, dates) {
+function loadBOLL(data) {
     if (!data || !data.dates) return;
     const chart = echarts.init(document.getElementById('boll-chart'));
     chart.setOption({
-        animation: false,
-        tooltip: { trigger: 'axis' },
+        animation: false, tooltip: { trigger: 'axis' },
         legend: { data: ['上轨', '中轨', '下轨'], textStyle: { color: '#94a3b8' }, top: 0 },
         grid: { left: 60, right: 20, top: 30, bottom: 30 },
         xAxis: { type: 'category', data: data.dates, axisLabel: { show: false } },
@@ -211,8 +306,167 @@ function loadBOLL(data, dates) {
     });
 }
 
+// ==========================================
+// 基本面分析
+// ==========================================
+
+async function loadFinancial() {
+    try {
+        const res = await fetch(`/api/financial/${STOCK_CODE}/rating`);
+        const json = await res.json();
+        if (!json.data || Object.keys(json.data).length === 0) {
+            return;
+        }
+        const d = json.data;
+        const rating = json.rating;
+
+        // 核心指标
+        if (d.pe_ttm !== null && d.pe_ttm !== undefined) {
+            document.getElementById('fin-pe').textContent = d.pe_ttm;
+            if (d.pe_percentile) {
+                document.getElementById('fin-pe-note').textContent = `历史分位 ${d.pe_percentile}%`;
+            }
+        }
+        if (d.pb_lf !== null) document.getElementById('fin-pb').textContent = d.pb_lf;
+        if (d.roe_weighted !== null) document.getElementById('fin-roe').textContent = d.roe_weighted + '%';
+        if (d.total_mv !== null) {
+            const mv = d.total_mv;
+            document.getElementById('fin-mv').textContent = mv >= 10000 ? (mv / 10000).toFixed(0) + '万' : mv.toFixed(0) + '亿';
+        }
+
+        // 盈利能力条
+        if (d.gross_margin !== null) {
+            document.getElementById('fin-gm').textContent = d.gross_margin + '%';
+            document.getElementById('bar-gm').style.width = Math.min(100, Math.max(0, d.gross_margin)) + '%';
+        }
+        if (d.net_margin !== null) {
+            document.getElementById('fin-nm').textContent = d.net_margin + '%';
+            document.getElementById('bar-nm').style.width = Math.min(100, Math.max(0, d.net_margin * 2)) + '%';
+        }
+        if (d.roe_weighted !== null) {
+            document.getElementById('fin-roe2').textContent = d.roe_weighted + '%';
+            document.getElementById('bar-roe').style.width = Math.min(100, Math.max(0, d.roe_weighted * 3)) + '%';
+        }
+        if (d.revenue_growth !== null) {
+            const el = document.getElementById('fin-rev-g');
+            el.textContent = d.revenue_growth + '%';
+            el.className = `w-16 text-right ${d.revenue_growth >= 0 ? 'text-red-500' : 'text-green-500'}`;
+        }
+        if (d.profit_growth !== null) {
+            const el = document.getElementById('fin-profit-g');
+            el.textContent = d.profit_growth + '%';
+            el.className = `w-16 text-right ${d.profit_growth >= 0 ? 'text-red-500' : 'text-green-500'}`;
+        }
+
+        // 负债率
+        if (d.debt_ratio !== null) {
+            document.getElementById('fin-debt').textContent = d.debt_ratio + '%';
+            const bar = document.getElementById('bar-debt');
+            bar.style.width = Math.min(100, d.debt_ratio) + '%';
+            bar.className = `h-2 rounded-full ${d.debt_ratio > 70 ? 'bg-red-500' : d.debt_ratio > 50 ? 'bg-yellow-500' : 'bg-green-500'}`;
+        }
+        if (d.ps_ttm !== null) document.getElementById('fin-ps').textContent = d.ps_ttm;
+
+        // 综合评级
+        if (rating && rating.level !== 'unknown') {
+            const section = document.getElementById('rating-section');
+            section.classList.remove('hidden');
+
+            const levelMap = {
+                excellent: { text: '优秀', color: 'text-green-400', emoji: '🟢' },
+                good: { text: '良好', color: 'text-blue-400', emoji: '🔵' },
+                neutral: { text: '一般', color: 'text-yellow-400', emoji: '🟡' },
+                warning: { text: '偏差', color: 'text-orange-400', emoji: '🟠' },
+                poor: { text: '差', color: 'text-red-400', emoji: '🔴' },
+            };
+            const info = levelMap[rating.level] || levelMap.neutral;
+            document.getElementById('rating-badge').textContent = info.emoji;
+            document.getElementById('rating-badge').className = `text-4xl font-bold ${info.color}`;
+            document.getElementById('rating-text').textContent = `基本面评级: ${info.text}`;
+            document.getElementById('rating-score').textContent = `综合评分: ${rating.score}/100`;
+
+            // 各项详情
+            const detailsEl = document.getElementById('rating-details');
+            detailsEl.innerHTML = rating.details.map(d => {
+                const statusColor = { good: 'bg-green-900 text-green-300', neutral: 'bg-blue-900 text-blue-300',
+                    warning: 'bg-yellow-900 text-yellow-300', bad: 'bg-red-900 text-red-300' }[d.status] || 'bg-gray-800 text-gray-300';
+                return `<div class="${statusColor} rounded p-3 text-center">
+                    <div class="text-xs opacity-75">${d.item}</div>
+                    <div class="text-lg font-bold">${d.value}</div>
+                    <div class="text-xs">${d.desc}</div>
+                </div>`;
+            }).join('');
+        }
+
+        // 风险提示
+        const alertsEl = document.getElementById('risk-alerts');
+        const risks = [];
+        if (d.debt_ratio && d.debt_ratio > 70) risks.push('⚠️ 资产负债率过高');
+        if (d.pe_ttm && d.pe_ttm < 0) risks.push('⚠️ 当前处于亏损状态');
+        if (d.gross_margin && d.gross_margin < 15) risks.push('⚠️ 毛利率偏低');
+        alertsEl.innerHTML = risks.map(r => `<div class="text-yellow-400 text-sm">${r}</div>`).join('');
+
+        // 营收利润趋势图
+        if (d.profit_trend && d.profit_trend.length > 0) {
+            const chart = echarts.init(document.getElementById('profit-chart'));
+            chart.setOption({
+                animation: false,
+                tooltip: { trigger: 'axis' },
+                legend: { data: ['营收', '净利润'], textStyle: { color: '#94a3b8' }, top: 0 },
+                grid: { left: 80, right: 20, top: 30, bottom: 30 },
+                xAxis: { type: 'category', data: d.profit_trend.map(t => t.period), axisLabel: { color: '#64748b', rotate: 30 } },
+                yAxis: { type: 'value', splitLine: { lineStyle: { color: '#1e293b' } }, axisLabel: { color: '#64748b' } },
+                series: [
+                    { name: '营收', type: 'bar', data: d.profit_trend.map(t => t.revenue), itemStyle: { color: '#3b82f6' } },
+                    { name: '净利润', type: 'bar', data: d.profit_trend.map(t => t.net_profit), itemStyle: { color: '#22c55e' } },
+                ]
+            });
+        }
+
+        // ROE趋势图
+        if (d.roe_history && d.roe_history.length > 0) {
+            const chart = echarts.init(document.getElementById('roe-chart'));
+            chart.setOption({
+                animation: false,
+                tooltip: { trigger: 'axis' },
+                grid: { left: 60, right: 20, top: 20, bottom: 30 },
+                xAxis: { type: 'category', data: d.roe_history.map((_, i) => `Q${i + 1}`), axisLabel: { color: '#64748b' } },
+                yAxis: { type: 'value', splitLine: { lineStyle: { color: '#1e293b' } }, axisLabel: { color: '#64748b', formatter: '{value}%' } },
+                series: [
+                    { type: 'line', data: d.roe_history, smooth: true, symbol: 'circle', symbolSize: 8,
+                      lineStyle: { width: 2, color: '#f59e0b' }, itemStyle: { color: '#f59e0b' },
+                      areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [
+                          { offset: 0, color: 'rgba(245,158,11,0.3)' }, { offset: 1, color: 'rgba(245,158,11,0)' }
+                      ]}} }
+                ]
+            });
+        }
+
+    } catch (e) {
+        console.error('加载财务数据失败:', e);
+    }
+}
+
+async function syncFinancial() {
+    const btn = document.getElementById('btn-sync-fin');
+    btn.disabled = true;
+    btn.textContent = '⏳ 同步中...';
+    try {
+        const res = await fetch(`/api/financial/${STOCK_CODE}/sync`, { method: 'POST' });
+        const json = await res.json();
+        alert(json.msg || '同步完成');
+        loadFinancial();
+    } catch (e) {
+        alert('同步失败: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '同步财务数据';
+    }
+}
+
 // 页面加载
 loadStockInfo();
 loadKline(120);
+loadFinancial();
 </script>
 {% endblock %}

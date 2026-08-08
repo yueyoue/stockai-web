@@ -3,432 +3,332 @@
 ## 文档概述
 
 ### 项目定位
-一套**多用户Web端A股智能投研辅助系统**，对标开源项目 `daily_stock_analysis` 核心能力，补齐市面开源项目稀缺的**卖方研报聚合**功能；同时复刻芝士财富免费版基本面展示能力。
+一套**多用户Web端A股智能投研辅助系统**，提供行情可视化、技术量化、基本面诊断、AI自然语言问股、卖方研报聚合、自选股定时复盘推送。
 
-面向个人投研、复盘、盯盘需求，提供行情可视化、技术量化、基本面诊断、AI自然语言问股、自动研报解读、舆情分析、自选股定时复盘消息推送。
+### 技术栈
 
-架构分层解耦，预留充足接口，后期可扩展策略选股、回测引擎、模拟交易、实盘对接模块。
-
-### 核心功能清单（一期目标）
-1. 多用户账户体系，独立自选股、独立推送规则、独立预警配置
-2. 底层多源数据底座（行情、财报、公告、舆情、卖方研报）
-3. 技术面量化分析引擎、K线可视化、指标信号识别
-4. 基本面分析模块（估值、ROE、盈利、财务排雷，对标芝士财富免费功能）
-5. AI智能投研模块
-   - 自然语言对话问股
-   - AI自动生成个股决策仪表盘
-   - 消息舆情情感解读
-   - 卖方研报AI摘要提取
-6. 自选股定时复盘、异动信号自动多渠道推送
-7. Web可视化前端工作台（Python FastAPI + Jinja2 模板）
-8. 卖方券商研报聚合（差异化核心功能）
-
-### 适用运行环境
-- **开发/测试**：2核4G VPS 或飞牛NAS Docker
-- **生产推荐**：4核8G内存
-- **部署方式**：Docker Compose 一键部署
+| 组件 | 技术 | 说明 |
+|------|------|------|
+| 后端框架 | Python 3.11 + FastAPI | 异步高性能，自带 OpenAPI 文档 |
+| 前端模板 | Jinja2 + TailwindCSS + ECharts | 服务端渲染，暗色主题 |
+| 数据库 | MySQL 8.0 | InnoDB，K线表按年分区 |
+| 缓存 | Redis 7 | 热点数据、会话缓存 |
+| 反向代理 | Nginx Alpine | 静态资源 + 转发 |
+| 数据采集 | AkShare + Baostock | 适配器模式，自动降级 |
+| 技术指标 | 自研计算（pandas） | MA/MACD/KDJ/RSI/BOLL |
+| 大模型 | OpenAI SDK（兼容 DeepSeek） | 适配器模式，可切换 |
+| 定时任务 | APScheduler | 盘后数据同步 |
+| 部署 | Docker Compose + GitHub Actions | 镜像拉取，无需本地构建 |
 
 ---
 
-## 一、整体技术架构设计
-
-### 1.1 技术栈（Python 全栈方案）
-
-> ✅ 采用 Python 全栈方案，Docker Compose 一键部署，降低运维复杂度
+## 一、项目结构
 
 ```
-【前端展示层】FastAPI + Jinja2 模板 + ECharts + TailwindCSS
-        ↓
-【业务计算层】Python FastAPI 路由 + 业务服务层
-        ↓
-【定时任务层】APScheduler 数据采集 / 推送调度
-        ↓
-【存储层】MySQL 8.0 + Redis 缓存
+stockai-web/
+├── docker-compose.yml              # Docker 编排（4个服务）
+├── Dockerfile                      # Python 后端镜像
+├── requirements.txt                # Python 依赖
+├── .env / .env.example             # 环境变量
+├── run.py                          # 启动入口（uvicorn）
+├── install.sh                      # 一键安装脚本
+│
+├── sql/
+│   └── init.sql                    # 数据库建表（首次自动执行）
+├── nginx/
+│   └── nginx.conf                  # Nginx 反向代理
+│
+├── app/
+│   ├── main.py                     # FastAPI 主应用 + 路由注册 + 生命周期
+│   ├── config.py                   # Pydantic Settings 配置管理
+│   ├── database.py                 # SQLAlchemy 引擎 + Session
+│   │
+│   ├── models/                     # 数据模型（ORM）
+│   │   ├── stock.py                # StockBasic, StockDailyKline, StockFinancialIndicator,
+│   │   │                           # StockAnalysisCache, ResearchReport, StockNews
+│   │   └── user.py                 # User, UserWatchlist, UserNotifyConfig, UserChatHistory
+│   │
+│   ├── routers/                    # API 路由
+│   │   ├── stock.py                # /api/stock/* 行情数据
+│   │   ├── financial.py            # /api/financial/* 基本面
+│   │   ├── report.py               # /api/report/* 研报
+│   │   ├── chat.py                 # /api/chat/* AI问股
+│   │   ├── watchlist.py            # /api/watchlist/* 自选股 + 推送配置
+│   │   └── auth.py                 # /auth/* 认证（待完善）
+│   │
+│   ├── services/                   # 业务逻辑层
+│   │   ├── data_fetcher.py         # 数据源适配器（AkShare + Baostock）
+│   │   ├── stock_service.py        # 股票数据服务（K线读写 + 技术指标计算）
+│   │   ├── financial_service.py    # 财务指标采集 + 估值评级
+│   │   ├── report_service.py       # 研报采集 + 去重 + 筛选
+│   │   ├── ai_service.py           # AI问股（LLM调用 + 数据组装 + 意图识别）
+│   │   └── push_service.py         # 推送服务（钉钉/企微/Email 适配器）
+│   │
+│   ├── tasks/
+│   │   └── scheduler.py            # APScheduler 定时任务
+│   │
+│   ├── templates/                  # Jinja2 前端页面
+│   │   ├── base.html               # 布局（导航栏 + 暗色主题）
+│   │   ├── index.html              # 首页（搜索 + 股票列表同步）
+│   │   ├── stock.html              # 个股详情（K线 + 基本面 + 研报 + 技术指标）
+│   │   ├── reports.html            # 研报频道（全市场聚合 + 筛选）
+│   │   ├── watchlist.html          # 自选股（管理 + 推送配置）
+│   │   └── chat.html               # AI问股（对话式交互）
+│   │
+│   └── static/                     # 静态资源
+│
+├── DEV_DOC.md                      # 本文档
+└── PROGRESS.md                     # 开发进度
 ```
-
-| 层级 | 技术选型 | 职责说明 |
-|------|----------|----------|
-| Web 前端 | FastAPI + Jinja2 + ECharts + TailwindCSS | 用户登录、页面渲染、前后端交互、图表可视化 |
-| 后端引擎 | Python 3.11 + FastAPI | RESTful API、业务逻辑、用户管理 |
-| 定时任务 | APScheduler | 数据采集调度、推送任务执行 |
-| 数据库 | MySQL 8.0 | 持久化：用户信息、行情、财报、研报、AI缓存 |
-| 缓存 | Redis | 热点数据缓存、API限流、任务队列、LLM上下文 |
-| 部署 | Docker Compose | 容器化一键部署，环境一致性 |
-
-### 1.2 数据流说明
-1. APScheduler 定时任务盘后/轮询拉取公开数据源，清洗校验后写入 MySQL 全局数据表
-2. 用户访问网页，FastAPI 直接读取已预处理好的数据渲染页面（避免实时计算）
-3. 用户触发 AI 分析、自然语言问股 → 调用 LLM API 生成结果
-4. 结果写入缓存/数据库，返回给前端展示
-5. 定时任务遍历所有用户自选股，批量生成复盘报告，执行多渠道推送
-
-### 1.3 扩展性设计规范
-1. 所有能力统一封装 RESTful API，前后端依靠接口通信
-2. 数据源、推送渠道、大模型厂商均采用**适配器模式**，新增渠道无需重构核心代码
-3. 数据库区分「全局共享数据表」和「用户私有数据表」，天然支持多租户
-4. 预留接口：策略选股、历史回测、模拟交易、券商实盘对接，二期迭代直接扩展
 
 ---
 
-## 二、数据库设计（MySQL）
+## 二、数据库设计
 
-### 2.1 用户私有数据表
+### 2.1 用户私有数据
 
-```sql
--- 用户表 users
-CREATE TABLE `users` (
-  `user_id` int unsigned NOT NULL AUTO_INCREMENT,
-  `username` varchar(50) NOT NULL COMMENT '登录账号',
-  `password_hash` varchar(255) NOT NULL,
-  `email` varchar(100) DEFAULT NULL,
-  `user_level` tinyint NOT NULL DEFAULT '1' COMMENT '1免费用户 2付费用户',
-  `status` tinyint NOT NULL DEFAULT '1' COMMENT '1正常 0禁用',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`user_id`),
-  UNIQUE KEY `username` (`username`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+| 表名 | 说明 | 关键字段 |
+|------|------|----------|
+| `users` | 用户表 | user_id, username, password_hash, user_level |
+| `user_watchlist` | 自选股 | user_id, stock_code, remark, sort |
+| `user_notify_config` | 推送配置 | user_id, channel(dingtalk/wecom/email), webhook, alert_rules |
+| `user_chat_history` | 对话历史 | user_id, stock_code, question, answer |
 
--- 用户自选股 user_watchlist
-CREATE TABLE `user_watchlist` (
-  `id` int unsigned NOT NULL AUTO_INCREMENT,
-  `user_id` int unsigned NOT NULL,
-  `stock_code` varchar(10) NOT NULL COMMENT '600519.SH格式',
-  `remark` varchar(100) DEFAULT NULL COMMENT '用户备注',
-  `sort` int NOT NULL DEFAULT 0,
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `idx_user_stock` (`user_id`,`stock_code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+### 2.2 全局市场数据
 
--- 用户推送配置 user_notify_config
-CREATE TABLE `user_notify_config` (
-  `id` int unsigned NOT NULL AUTO_INCREMENT,
-  `user_id` int unsigned NOT NULL,
-  `channel` varchar(20) NOT NULL COMMENT 'dingtalk/wecom/email',
-  `webhook` varchar(500) DEFAULT NULL,
-  `enable_daily_report` tinyint DEFAULT 1 COMMENT '每日复盘推送',
-  `enable_price_alert` tinyint DEFAULT 1 COMMENT '价格预警',
-  `enable_signal_alert` tinyint DEFAULT 0 COMMENT '技术指标信号推送',
-  `alert_rules` json DEFAULT NULL COMMENT '自定义预警阈值',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `idx_user_channel` (`user_id`,`channel`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+| 表名 | 说明 | 特殊设计 |
+|------|------|----------|
+| `stock_basic` | 股票基础信息 | stock_code 主键 |
+| `stock_daily_kline` | 日线K线 | **联合主键**(stock_code, trade_date) + **按年分区** |
+| `stock_financial_indicator` | 财务指标 | stock_code + report_date 唯一 |
+| `stock_analysis_cache` | AI分析缓存 | stock_code + cache_date 唯一 |
+| `research_reports` | 卖方研报 | **title_hash 去重**（MD5） |
+| `stock_news` | 新闻舆情 | 按 news_time 分区 |
 
--- 用户对话历史 user_chat_history
-CREATE TABLE `user_chat_history` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `user_id` int unsigned NOT NULL,
-  `stock_code` varchar(10) DEFAULT NULL,
-  `question` text NOT NULL,
-  `answer` text NOT NULL,
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  KEY `user_id` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-```
-
-### 2.2 全局市场共享数据表
+### 2.3 K线表分区方案
 
 ```sql
--- 股票基础信息 stock_basic
-CREATE TABLE `stock_basic` (
-  `stock_code` varchar(10) NOT NULL,
-  `stock_name` varchar(50) NOT NULL,
-  `market` varchar(5) NOT NULL COMMENT 'SH/SZ/BJ',
-  `industry` varchar(64) DEFAULT NULL,
-  `concept` json DEFAULT NULL COMMENT '概念板块数组',
-  `list_date` date DEFAULT NULL,
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`stock_code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- 日线K线 stock_daily_kline（优化版：联合主键 + 按年分区）
-CREATE TABLE `stock_daily_kline` (
-  `stock_code` varchar(10) NOT NULL,
-  `trade_date` date NOT NULL,
-  `open` decimal(10,2) NOT NULL,
-  `high` decimal(10,2) NOT NULL,
-  `low` decimal(10,2) NOT NULL,
-  `close` decimal(10,2) NOT NULL,
-  `volume` bigint NOT NULL,
-  `amount` decimal(18,2) NOT NULL,
-  `turnover_rate` decimal(5,2) DEFAULT NULL,
-  PRIMARY KEY (`stock_code`, `trade_date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 PARTITION BY RANGE (YEAR(`trade_date`)) (
   PARTITION p2020 VALUES LESS THAN (2021),
-  PARTITION p2021 VALUES LESS THAN (2022),
-  PARTITION p2022 VALUES LESS THAN (2023),
-  PARTITION p2023 VALUES LESS THAN (2024),
-  PARTITION p2024 VALUES LESS THAN (2025),
-  PARTITION p2025 VALUES LESS THAN (2026),
-  PARTITION p2026 VALUES LESS THAN (2027),
-  PARTITION pmax  VALUES LESS THAN MAXVALUE
-);
-
--- 财务指标 stock_financial_indicator
-CREATE TABLE `stock_financial_indicator` (
-  `id` int unsigned NOT NULL AUTO_INCREMENT,
-  `stock_code` varchar(10) NOT NULL,
-  `report_date` date NOT NULL COMMENT '财报期',
-  `pe_ttm` decimal(10,2) DEFAULT NULL,
-  `pb_lf` decimal(10,2) DEFAULT NULL,
-  `ps_ttm` decimal(10,2) DEFAULT NULL,
-  `peg` decimal(5,2) DEFAULT NULL,
-  `total_mv` decimal(18,2) DEFAULT NULL,
-  `roe_weighted` decimal(5,2) DEFAULT NULL,
-  `gross_margin` decimal(5,2) DEFAULT NULL,
-  `net_margin` decimal(5,2) DEFAULT NULL,
-  `revenue_growth` decimal(8,2) DEFAULT NULL,
-  `profit_growth` decimal(8,2) DEFAULT NULL,
-  `debt_ratio` decimal(5,2) DEFAULT NULL,
-  `goodwill_ratio` decimal(5,2) DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `idx_stock_report` (`stock_code`,`report_date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- AI分析缓存表 stock_analysis_cache
-CREATE TABLE `stock_analysis_cache` (
-  `id` int unsigned NOT NULL AUTO_INCREMENT,
-  `stock_code` varchar(10) NOT NULL,
-  `cache_date` date NOT NULL,
-  `tech_score` tinyint DEFAULT NULL COMMENT '技术面评分0-100',
-  `fund_score` tinyint DEFAULT NULL COMMENT '基本面评分0-100',
-  `support_price` decimal(10,2) DEFAULT NULL,
-  `pressure_price` decimal(10,2) DEFAULT NULL,
-  `ai_report` text COMMENT 'AI个股决策报告',
-  `risk_list` json DEFAULT NULL,
-  `highlight_list` json DEFAULT NULL,
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `idx_stock_cache_date` (`stock_code`,`cache_date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- 卖方研报表 research_reports
-CREATE TABLE `research_reports` (
-  `id` int unsigned NOT NULL AUTO_INCREMENT,
-  `stock_code` varchar(10) NOT NULL,
-  `title` varchar(255) NOT NULL,
-  `org_name` varchar(64) NOT NULL COMMENT '券商机构',
-  `analyst` varchar(64) DEFAULT NULL,
-  `publish_date` date NOT NULL,
-  `rating` varchar(20) DEFAULT NULL COMMENT '买入/增持/中性/减持/卖出',
-  `target_price` decimal(10,2) DEFAULT NULL,
-  `source_pdf_url` varchar(512) DEFAULT NULL COMMENT '外部PDF链接',
-  `ai_summary` text COMMENT 'AI自动摘要',
-  `core_view` json DEFAULT NULL COMMENT '核心观点',
-  `profit_forecast` json DEFAULT NULL COMMENT '盈利预测数据',
-  `title_hash` varchar(32) DEFAULT NULL COMMENT '标题+机构+日期MD5，用于去重',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  KEY `stock_code` (`stock_code`),
-  KEY `publish_date` (`publish_date`),
-  UNIQUE KEY `idx_title_hash` (`title_hash`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- 新闻舆情表 stock_news（按年分区）
-CREATE TABLE `stock_news` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `stock_code` varchar(10) NOT NULL,
-  `title` varchar(255) NOT NULL,
-  `content` text DEFAULT NULL,
-  `news_time` datetime NOT NULL,
-  `source` varchar(32) DEFAULT NULL,
-  `sentiment` tinyint DEFAULT 0 COMMENT '-1利空 0中性 1利好',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`, `news_time`),
-  KEY `stock_code` (`stock_code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-PARTITION BY RANGE (YEAR(`news_time`)) (
-  PARTITION p2025 VALUES LESS THAN (2026),
+  ...
   PARTITION p2026 VALUES LESS THAN (2027),
   PARTITION pmax  VALUES LESS THAN MAXVALUE
 );
 ```
 
----
-
-## 三、模块详细需求与开发难度评估
-
-### 3.1 底层数据底座模块
-
-#### 数据源规划（免费优先，支持付费扩容）
-
-| 数据类型 | 主数据源 | 备用数据源 | 更新频率 |
-|----------|----------|------------|----------|
-| 行情K线 | AkShare | Baostock | 盘后每日更新 |
-| 财务指标、估值 | AkShare | Tushare免费积分版 | 财报发布后增量更新 |
-| 新闻舆情 | 财联社/东方财富爬虫 | 雪球 | 5分钟轮询增量抓取 |
-| 卖方研报 | AkShare东方财富研报接口 | 同花顺公开研报接口 | 每日盘后增量抓取 |
-
-#### 采集策略
-1. 增量抓取，避免全量刷新，节省带宽与算力
-2. 多数据源自动降级，主源失效切换备用源（适配器模式）
-3. 入库前数据校验，过滤异常脏数据
-4. 数据源健康检查表，连续失败自动告警
-5. 热点个股数据写入 Redis 缓存加速前端查询
-
-### 3.2 技术面量化分析模块
-
-一期实现范围：
-1. 基础指标：MA、EMA、MACD、KDJ、RSI、BOLL、ATR、OBV、量比、换手率
-2. 信号识别：金叉/死叉、超买超卖、放量突破、缩量回调
-3. 自动计算支撑位、压力位
-4. 市场情绪指标：涨跌家数、涨停数量、炸板率
-
-实现方式：Python 使用 `pandas-ta` 批量计算，结果存入缓存表，前端直接读取展示。
-
-### 3.3 基本面分析模块（对标芝士财富免费版）
-
-展示维度：
-1. 估值维度：PE(TTM)、PB、PS、PEG、估值历史分位、行业对比
-2. 盈利能力：ROE、毛利率、净利率、营收/利润增速趋势图
-3. 财务风险排雷：资产负债率、商誉、现金流、质押比例
-4. 股东结构：北向资金、股东户数变动
-
-### 3.4 卖方研报聚合模块（项目差异化亮点）
-
-1. 每日增量抓取券商公开研报元数据
-2. 调用大模型自动生成研报摘要、提取核心投资观点、盈利预测
-3. 个股页面展示历史研报列表，按时间/机构/评级筛选
-4. 统计机构一致预期、目标价均值
-5. 版权合规：仅保存外链，不存储PDF原文
-
-### 3.5 AI智能投研模块
-
-#### 能力清单
-1. **自然语言问股**：用户输入口语问题，系统自动拉取个股数据送入大模型生成回答
-2. **AI个股决策仪表盘**：自动生成标准化报告（评分、结论、支撑压力、亮点、风险）
-3. **舆情解读**：新闻自动情感打分，区分利好/利空/中性
-4. **研报文本解读摘要**
-
-#### 大模型接入方案（适配器模式）
-- 云端免费：DeepSeek（开发测试）
-- 云端付费：豆包Pro、GPT4o-mini（生产推荐）
-- 本地部署：Ollama Qwen2-7B（隐私场景，二期）
-
-#### 成本控制策略
-- 简单意图（查价格、查PE）走规则引擎，不调 LLM
-- AI 分析结果缓存 24 小时，同股同天不重复生成
-- 每次 LLM 调用设 Token 上限
-- 模型路由：简单任务用便宜模型，复杂分析用强模型
-
-### 3.6 自选股定时复盘 & 消息推送
-
-推送渠道：企业微信 Webhook / 钉钉 Webhook / Email
-
-推送场景：
-1. 每日收盘自选股批量复盘报告
-2. 价格到达预警线提醒
-3. 技术指标信号触发提醒
-4. 个股新公告、新研报推送
-
-实现：APScheduler + Redis 消息队列，异步执行，失败自动重试。
-
-### 3.7 Web前端工作台
-
-核心页面：
-1. 大盘首页：指数概览、市场情绪、热点板块
-2. 个股详情页：K线、技术指标、基本面面板、研报列表、舆情、AI投研报告
-3. 自选股管理页面
-4. AI对话问股页面
-5. 个人中心：推送配置、预警规则设置
-
-图表方案：ECharts 渲染 K 线、趋势图、资金柱状图，使用 dataZoom 懒加载。
+每年1月需添加新年份分区，脚本见 `app/tasks/partition_maintenance.py`（待实现）。
 
 ---
 
-## 四、API接口规范
+## 三、API 接口文档
 
-### 内部 API（FastAPI 路由）
+### 3.1 行情 `/api/stock`
 
-1. `/api/stock/analysis` - 生成个股 AI 分析报告
-2. `/api/chat/query` - 自然语言问股接口
-3. `/api/task/report` - 触发自选股复盘任务
-4. `/api/push/send` - 手动推送测试消息
-5. `/api/report/summary` - 研报 AI 摘要生成
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/stock/search?q=关键字` | 搜索股票（代码/名称） |
+| GET | `/api/stock/list` | 全部股票列表 |
+| POST | `/api/stock/sync` | 同步股票列表（首次使用） |
+| GET | `/api/stock/{code}` | 个股最新价格 |
+| GET | `/api/stock/{code}/kline?days=120` | K线数据 |
+| POST | `/api/stock/{code}/sync?days=365` | 同步K线数据 |
+| GET | `/api/stock/{code}/indicators` | 技术指标（MA/MACD/KDJ/RSI/BOLL） |
 
-### 前端页面路由
+### 3.2 基本面 `/api/financial`
 
-1. `/` - 大盘首页
-2. `/stock/{code}` - 个股详情
-3. `/watchlist` - 自选股管理
-4. `/chat` - AI 问股对话
-5. `/settings` - 个人设置
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/financial/{code}` | 财务指标摘要 |
+| GET | `/api/financial/{code}/rating` | 估值评级（评分+详情） |
+| POST | `/api/financial/{code}/sync` | 同步财务数据 |
+
+### 3.3 研报 `/api/report`
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/report/list` | 研报列表（支持 stock_code/org_name/rating/report_type/keyword/days/page 筛选） |
+| POST | `/api/report/sync?report_type=all` | 同步研报（all/stock/industry/strategy/market） |
+| GET | `/api/report/org-stats` | 机构统计 |
+| GET | `/api/report/rating-stats` | 评级分布 |
+| GET | `/api/report/daily-stats?days=30` | 每日研报数量 |
+| GET | `/api/report/orgs` | 机构列表 |
+
+### 3.4 AI问股 `/api/chat`
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/chat/query` | 问股（body: {question, user_id}） |
+| GET | `/api/chat/dashboard?stock_code=` | AI决策仪表盘 |
+| GET | `/api/chat/history?user_id=` | 对话历史 |
+
+### 3.5 自选股 `/api/watchlist`
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/watchlist/?user_id=1` | 自选股列表（含最新价） |
+| POST | `/api/watchlist/add` | 添加自选（body: {stock_code}） |
+| DELETE | `/api/watchlist/remove?stock_code=` | 移除自选 |
+| GET | `/api/watchlist/notify` | 推送配置列表 |
+| POST | `/api/watchlist/notify` | 保存推送配置 |
+| DELETE | `/api/watchlist/notify?channel=` | 删除推送配置 |
+| POST | `/api/watchlist/notify/test?channel=` | 测试推送 |
+
+### 3.6 页面路由
+
+| 路径 | 页面 |
+|------|------|
+| `/` | 首页（搜索 + 股票同步） |
+| `/stock/{code}` | 个股详情（K线 + 基本面 + 研报 + 指标） |
+| `/reports` | 研报频道（全市场聚合） |
+| `/watchlist` | 自选股管理 + 推送配置 |
+| `/chat` | AI问股对话 |
+| `/health` | 健康检查 |
 
 ---
 
-## 五、部署方案
+## 四、核心模块说明
 
-### Docker Compose 一键部署
+### 4.1 数据采集（data_fetcher.py）
 
-```bash
-# 1. 克隆项目
-git clone https://github.com/yueyoue/stockai-web.git
-cd stockai-web
+**适配器模式**：`DataProvider` 基类 → `AkShareProvider`（主）+ `BaostockProvider`（备）
 
-# 2. 配置环境变量
-cp .env.example .env
-# 编辑 .env 填入数据库密码、LLM API Key 等
-
-# 3. 一键启动
-docker compose up -d
-
-# 4. 访问
-# http://你的服务器IP
+```python
+class DataProvider(ABC):
+    def get_stock_list() -> pd.DataFrame
+    def get_daily_kline(stock_code, start_date, end_date) -> pd.DataFrame
+    def get_financial_indicator(stock_code) -> pd.DataFrame
 ```
 
-### 服务组成
+`DataFetcher` 管理器自动降级：主源失败 → 切备用源。
+
+### 4.2 技术指标（stock_service.py）
+
+全部自研计算，不依赖 TA-Lib：
+
+| 指标 | 方法 | 输出 |
+|------|------|------|
+| MA | `calc_ma()` | MA5/MA10/MA20/MA60 |
+| MACD | `calc_macd()` | DIF/DEA/柱状图 |
+| KDJ | `calc_kdj()` | K/D/J |
+| RSI | `calc_rsi()` | RSI6/RSI12/RSI24 |
+| BOLL | `calc_boll()` | 上轨/中轨/下轨 |
+
+### 4.3 基本面分析（financial_service.py）
+
+- 从 AkShare 获取 PE/PB/ROE/毛利率/负债率等
+- 估值评级系统：根据 PE/PB/ROE/负债率/毛利率 综合评分（0-100）
+- 评级等级：excellent(≥80) / good(≥60) / neutral(≥40) / warning(≥20) / poor(<20)
+
+### 4.4 研报聚合（report_service.py）
+
+- 支持个股研报、全市场研报、行业研报、策略研报
+- 自动分类：根据标题关键词识别类型
+- 去重：`title_hash = MD5(title + org_name + publish_date)`
+- 筛选：类型/评级/机构/时间/关键词 组合
+
+### 4.5 AI问股（ai_service.py）
+
+**流程**：
+1. 提取股票代码（正则）/ 股票名称（数据库模糊匹配）
+2. 组装上下文：行情 + 财务 + 研报 → 注入 Prompt
+3. 调用 LLM（OpenAI SDK 兼容 DeepSeek）
+4. 保存对话历史
+
+**成本控制**：
+- 简单问题不调 LLM（待实现）
+- 结果缓存 24h（待实现）
+- Token 上限 2000
+
+### 4.6 推送服务（push_service.py）
+
+**适配器模式**：
+
+| 渠道 | 类 | 协议 |
+|------|-----|------|
+| 钉钉 | `DingTalkProvider` | Webhook POST |
+| 企微 | `WeComProvider` | Webhook POST |
+| Email | `EmailProvider` | SMTP SSL |
+
+---
+
+## 五、部署说明
+
+### 5.1 Docker Compose 服务
 
 | 容器 | 镜像 | 端口 | 说明 |
 |------|------|------|------|
-| stockai-backend | Python 3.11 + FastAPI | 8000 | 后端引擎 + 定时任务 |
-| stockai-mysql | MySQL 8.0 | 3306 | 数据库 |
-| stockai-redis | Redis 7 | 6379 | 缓存 |
-| stockai-nginx | Nginx Alpine | 80 | 反向代理 + 静态资源 |
+| stockai-backend | ghcr.io/yueyoue/stockai-web:latest | 8000 | FastAPI + 定时任务 |
+| stockai-mysql | mysql:8.0 | 3307 | 数据库 |
+| stockai-redis | redis:7-alpine | 6379 | 缓存 |
+| stockai-nginx | nginx:alpine | 9000 | 反向代理 |
+
+### 5.2 环境变量
+
+```bash
+# 数据库
+MYSQL_ROOT_PASSWORD=***  DB_PASSWORD=***
+
+# Redis
+REDIS_HOST=redis  REDIS_PORT=6379
+
+# 安全
+SECRET_KEY=***
+
+# LLM
+LLM_PROVIDER=deepseek
+LLM_API_KEY=***
+LLM_MODEL=deepseek-chat
+LLM_BASE_URL=https://api.deepseek.com
+```
+
+### 5.3 一键部署
+
+```bash
+git clone https://github.com/yueyoue/stockai-web.git && cd stockai-web
+cp .env.example .env && nano .env
+docker compose up -d
+```
+
+### 5.4 更新
+
+```bash
+git pull && docker compose pull && docker compose up -d
+```
+
+### 5.5 GitHub Actions 自动构建
+
+推送到 `main` 分支自动触发构建，镜像推到 `ghcr.io/yueyoue/stockai-web:latest`。
 
 ---
 
-## 六、开发里程碑规划
+## 六、待开发功能
 
-### 阶段1：基础底座（3-4周）
-- Docker Compose 部署环境搭建
-- 用户注册登录系统
-- Python 多源数据采集服务（AkShare + 适配器模式）
-- 日线行情、基础财务数据入库
-- K 线基础可视化展示（ECharts）
+### 高优先级
+- [ ] 用户注册/登录（bcrypt + Session）
+- [ ] 大盘指数实时数据
+- [ ] AI分析结果缓存（24h）
+- [ ] LLM 调用成本控制（简单问题走规则引擎）
 
-### 阶段2：核心业务（3-4周）
-- 基本面完整模块开发（对标芝士财富）
-- 卖方研报抓取与入库
-- 基础技术指标计算（pandas-ta）
-- 自选股管理、推送配置后台
+### 中优先级
+- [ ] 新闻舆情采集 + 情感分析
+- [ ] 每日复盘批量推送（APScheduler）
+- [ ] 价格预警推送
+- [ ] 分区表自动维护脚本
 
-### 阶段3：AI与推送（2-3周）
-- 大模型对接封装（适配器模式）
-- AI 个股决策仪表盘
-- 自然语言对话问股
-- 每日定时复盘推送、预警通知
-
-### 阶段4：优化迭代（持续）
-- 研报 AI 摘要、舆情情感分析
-- 高级技术形态识别
-- 性能优化、监控告警
-
-### 二期预留扩展
-- 策略条件选股
-- 历史回测引擎
-- 模拟交易
-- APP / 小程序 API 预留
+### 低优先级（二期）
+- [ ] 策略条件选股引擎
+- [ ] 历史回测框架
+- [ ] 模拟交易系统
+- [ ] APP / 小程序 API
 
 ---
 
-## 七、风险说明
+## 七、开发注意事项
 
-1. 所有数据来自互联网公开接口，仅用于个人学习研究，不构成投资建议
-2. 免费爬虫数据源随时可能改版、限流，代码必须完善异常捕获、多数据源兜底
-3. LLM 大模型存在事实幻觉，AI 分析结果只能作为辅助参考
-4. 卖方研报仅聚合公开元信息，禁止非法存储、分发研报 PDF 原文
-5. VPS 部署注意爬虫频率，防止 IP 封禁
+1. **数据源稳定性**：AkShare 接口可能改版，所有采集代码必须 try-catch + 多源降级
+2. **LLM 幻觉**：AI 回答必须标注"仅供参考"，Prompt 中强制要求
+3. **研报版权**：不存储 PDF 原文，仅保存外链
+4. **爬虫频率**：控制请求间隔，防止 IP 封禁
+5. **数据库连接**：使用连接池（pool_size=10），避免连接泄漏
+6. **前端 ECharts**：超过 500 数据点时使用 dataZoom 懒加载
+7. **分区表**：每年 1 月需添加新年份分区

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card mb-4">
+    <div class="flex items-center justify-between">
+        <div><h2 class="text-2xl font-bold">{{ stock_code }}</h2><p class="text-gray-400">个股详情页</p></div>
+        <button class="bg-yellow-600 hover:bg-yellow-700 px-4 py-2 rounded text-sm">⭐ 加入自选</button>
+    </div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="lg:col-span-2 card">
+        <h3 class="text-lg font-semibold mb-4">📈 K线图</h3>
+        <div id="kline-chart" style="height: 400px;" class="flex items-center justify-center text-gray-500">K线图表 - 数据加载中...</div>
+    </div>
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4">📊 基本面</h3>
+        <div class="space-y-3">
+            <div class="flex justify-between"><span class="text-gray-400">PE(TTM)</span><span>--</span></div>
+            <div class="flex justify-between"><span class="text-gray-400">PB</span><span>--</span></div>
+            <div class="flex justify-between"><span class="text-gray-400">ROE</span><span>--</span></div>
+            <div class="flex justify-between"><span class="text-gray-400">毛利率</span><span>--</span></div>
+        </div>
+    </div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+    <div class="card"><h3 class="text-lg font-semibold mb-4">🤖 AI投研报告</h3><p class="text-gray-400">AI分析功能开发中...</p></div>
+    <div class="card"><h3 class="text-lg font-semibold mb-4">📋 卖方研报</h3><p class="text-gray-400">研报聚合功能开发中...</p></div>
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; }
+        .card { background-color: #1e293b; border-radius: 8px; padding: 20px; }
+        .stock-up { color: #ef4444; }
+        .stock-down { color: #22c55e; }
+    </style>
+</head>
+<body>
+    <nav class="bg-gray-900 border-b border-gray-700 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <a href="/" class="text-xl font-bold text-blue-400">📈 {{ app_name }}</a>
+            <div class="flex space-x-4">
+                <a href="/" class="px-3 py-2 rounded text-sm text-gray-300 hover:bg-gray-700">大盘首页</a>
+                <a href="/watchlist" class="px-3 py-2 rounded text-sm text-gray-300 hover:bg-gray-700">自选股</a>
+                <a href="/chat" class="px-3 py-2 rounded text-sm text-gray-300 hover:bg-gray-700">AI问股</a>
+            </div>
+        </div>
+    </nav>
+    <main class="max-w-7xl mx-auto px-4 py-6">
+        {% block content %}{% endblock %}
+    </main>
+    <footer class="text-center text-gray-500 text-xs py-4">StockAI-Web | 数据仅供参考，不构成投资建议</footer>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+    <h2 class="text-xl font-bold mb-4">🤖 AI 智能问股</h2>
+    <div id="chat-messages" class="space-y-4 mb-4 min-h-[300px] max-h-[500px] overflow-y-auto">
+        <div class="bg-gray-800 rounded p-3">
+            <div class="text-blue-400 text-sm mb-1">AI助手</div>
+            <p>你好！我是 StockAI 智能投研助手。你可以问我关于A股的任何问题。</p>
+        </div>
+    </div>
+    <div class="flex space-x-2">
+        <input id="chat-input" type="text" placeholder="输入你的问题..." class="flex-1 bg-gray-800 border border-gray-600 rounded px-4 py-2 text-white focus:outline-none focus:border-blue-500">
+        <button onclick="sendChat()" class="bg-blue-600 hover:bg-blue-700 px-6 py-2 rounded font-medium">发送</button>
+    </div>
+</div>
+<script>
+function sendChat(){
+    const input=document.getElementById('chat-input');
+    const msg=input.value.trim();
+    if(!msg)return;
+    const messages=document.getElementById('chat-messages');
+    messages.innerHTML+='<div class="bg-blue-900 rounded p-3"><div class="text-blue-300 text-sm mb-1">我</div><p>'+msg+'</p></div>';
+    input.value='';
+    messages.innerHTML+='<div class="bg-gray-800 rounded p-3"><div class="text-blue-400 text-sm mb-1">AI助手</div><p class="text-gray-400">AI分析功能开发中，敬请期待...</p></div>';
+    messages.scrollTop=messages.scrollHeight;
+}
+document.getElementById('chat-input').addEventListener('keypress',e=>{if(e.key==='Enter')sendChat();});
+</script>
+{% endblock %}

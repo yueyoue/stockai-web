@@ -19,16 +19,11 @@ venv/
 *.swo
 
 # Logs
-logs/
 *.log
 
 # Data
 data/
 *.sql.bak
-
-# Docker
-mysql_data/
-redis_data/
 
 # OS
 .DS_Store

@@ -1,11 +1,196 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="flex items-center justify-between mb-6">
+    <h2 class="text-2xl font-bold">⭐ 我的自选股</h2>
+    <button onclick="document.getElementById('add-dialog').classList.toggle('hidden')" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded">
+        + 添加自选
+    </button>
+</div>
+
+<!-- 添加对话框 -->
+<div id="add-dialog" class="hidden card mb-4">
+    <div class="flex space-x-2">
+        <input id="add-code" type="text" placeholder="输入股票代码，如 600519.SH"
+               class="flex-1 bg-gray-800 border border-gray-600 rounded px-4 py-2 text-white focus:outline-none focus:border-blue-500">
+        <button onclick="addStock()" class="px-6 py-2 bg-green-600 hover:bg-green-700 rounded">确认添加</button>
+    </div>
+    <div id="add-search" class="mt-2 hidden"></div>
+</div>
+
+<!-- 自选股列表 -->
 <div class="card">
-    <h2 class="text-xl font-bold mb-4">⭐ 我的自选股</h2>
-    <div class="text-center py-12 text-gray-500">
-        <p class="text-4xl mb-4">📋</p>
-        <p>自选股功能开发中...</p>
-        <p class="text-sm mt-2">登录后可管理您的自选股列表</p>
+    <div id="watchlist-table">
+        <div class="text-center py-12 text-gray-500">加载中...</div>
     </div>
 </div>
+
+<!-- 推送配置 -->
+<div class="card mt-6">
+    <h3 class="text-lg font-semibold mb-4">📢 推送配置</h3>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- 钉钉 -->
+        <div class="bg-gray-800 rounded p-4">
+            <div class="flex items-center justify-between mb-3">
+                <span class="font-medium">🔔 钉钉</span>
+                <span id="dt-status" class="text-xs text-gray-500">未配置</span>
+            </div>
+            <input id="dt-webhook" type="text" placeholder="钉钉 Webhook 地址"
+                   class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white mb-2">
+            <div class="flex space-x-2">
+                <button onclick="saveNotify('dingtalk')" class="flex-1 px-3 py-1 bg-blue-600 hover:bg-blue-700 rounded text-sm">保存</button>
+                <button onclick="testPush('dingtalk')" class="px-3 py-1 bg-gray-600 hover:bg-gray-500 rounded text-sm">测试</button>
+            </div>
+        </div>
+        <!-- 企微 -->
+        <div class="bg-gray-800 rounded p-4">
+            <div class="flex items-center justify-between mb-3">
+                <span class="font-medium">💬 企业微信</span>
+                <span id="wecom-status" class="text-xs text-gray-500">未配置</span>
+            </div>
+            <input id="wecom-webhook" type="text" placeholder="企微 Webhook 地址"
+                   class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white mb-2">
+            <div class="flex space-x-2">
+                <button onclick="saveNotify('wecom')" class="flex-1 px-3 py-1 bg-blue-600 hover:bg-blue-700 rounded text-sm">保存</button>
+                <button onclick="testPush('wecom')" class="px-3 py-1 bg-gray-600 hover:bg-gray-500 rounded text-sm">测试</button>
+            </div>
+        </div>
+        <!-- Email -->
+        <div class="bg-gray-800 rounded p-4">
+            <div class="flex items-center justify-between mb-3">
+                <span class="font-medium">📧 Email</span>
+                <span id="email-status" class="text-xs text-gray-500">未配置</span>
+            </div>
+            <input id="email-webhook" type="text" placeholder="收件邮箱"
+                   class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white mb-2">
+            <div class="flex space-x-2">
+                <button onclick="saveNotify('email')" class="flex-1 px-3 py-1 bg-blue-600 hover:bg-blue-700 rounded text-sm">保存</button>
+                <button onclick="testPush('email')" class="px-3 py-1 bg-gray-600 hover:bg-gray-500 rounded text-sm">测试</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// 加载自选股
+async function loadWatchlist() {
+    try {
+        const res = await fetch('/api/watchlist/?user_id=1');
+        const json = await res.json();
+        const el = document.getElementById('watchlist-table');
+
+        if (!json.data || json.data.length === 0) {
+            el.innerHTML = '<div class="text-center py-12 text-gray-500"><p class="text-4xl mb-4">⭐</p><p>暂无自选股，点击右上角添加</p></div>';
+            return;
+        }
+
+        el.innerHTML = `<table class="w-full text-sm">
+            <thead><tr class="text-gray-400 border-b border-gray-700">
+                <th class="text-left py-3 px-2">股票</th>
+                <th class="text-right py-3 px-2">最新价</th>
+                <th class="text-right py-3 px-2">涨跌幅</th>
+                <th class="text-right py-3 px-2">日期</th>
+                <th class="text-right py-3 px-2">操作</th>
+            </tr></thead>
+            <tbody>${json.data.map(s => {
+                const changeClass = (s.change_pct || 0) >= 0 ? 'text-red-500' : 'text-green-500';
+                return `<tr class="border-b border-gray-800 hover:bg-gray-800 cursor-pointer" onclick="window.location.href='/stock/${s.stock_code}'">
+                    <td class="py-3 px-2"><span class="text-blue-400">${s.stock_code}</span> <span class="text-gray-400">${s.remark || ''}</span></td>
+                    <td class="py-3 px-2 text-right font-mono">${s.price ? s.price.toFixed(2) : '--'}</td>
+                    <td class="py-3 px-2 text-right font-mono ${changeClass}">${s.change_pct !== null && s.change_pct !== undefined ? (s.change_pct >= 0 ? '+' : '') + s.change_pct + '%' : '--'}</td>
+                    <td class="py-3 px-2 text-right text-gray-500">${s.date || '--'}</td>
+                    <td class="py-3 px-2 text-right"><button onclick="event.stopPropagation();removeStock('${s.stock_code}')" class="text-red-400 hover:text-red-300 text-xs">移除</button></td>
+                </tr>`;
+            }).join('')}</tbody>
+        </table>`;
+    } catch (e) {
+        console.error('加载自选股失败:', e);
+    }
+}
+
+// 搜索股票
+let addTimer;
+document.getElementById('add-code').addEventListener('input', function() {
+    clearTimeout(addTimer);
+    const q = this.value.trim();
+    if (q.length < 1) { document.getElementById('add-search').classList.add('hidden'); return; }
+    addTimer = setTimeout(async () => {
+        const res = await fetch(`/api/stock/search?q=${encodeURIComponent(q)}`);
+        const json = await res.json();
+        const el = document.getElementById('add-search');
+        if (json.data && json.data.length > 0) {
+            el.innerHTML = json.data.slice(0, 5).map(s =>
+                `<div class="p-2 hover:bg-gray-700 cursor-pointer rounded flex justify-between" onclick="selectStock('${s.code}','${s.name}')">
+                    <span class="text-blue-400">${s.code}</span><span>${s.name}</span>
+                </div>`
+            ).join('');
+            el.classList.remove('hidden');
+        }
+    }, 300);
+});
+
+function selectStock(code, name) {
+    document.getElementById('add-code').value = code;
+    document.getElementById('add-search').classList.add('hidden');
+}
+
+async function addStock() {
+    const code = document.getElementById('add-code').value.trim();
+    if (!code) return;
+    const res = await fetch(`/api/watchlist/add?user_id=1`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stock_code: code }),
+    });
+    const json = await res.json();
+    alert(json.msg);
+    document.getElementById('add-code').value = '';
+    document.getElementById('add-search').classList.add('hidden');
+    document.getElementById('add-dialog').classList.add('hidden');
+    loadWatchlist();
+}
+
+async function removeStock(code) {
+    if (!confirm(`确认移除 ${code}？`)) return;
+    await fetch(`/api/watchlist/remove?stock_code=${code}&user_id=1`, { method: 'DELETE' });
+    loadWatchlist();
+}
+
+// 推送配置
+async function loadNotifyConfig() {
+    const res = await fetch('/api/watchlist/notify?user_id=1');
+    const json = await res.json();
+    if (json.data) {
+        json.data.forEach(c => {
+            const prefix = c.channel === 'dingtalk' ? 'dt' : c.channel === 'wecom' ? 'wecom' : 'email';
+            document.getElementById(`${prefix}-webhook`).value = c.webhook || '';
+            document.getElementById(`${prefix}-status`).textContent = '✅ 已配置';
+            document.getElementById(`${prefix}-status`).className = 'text-xs text-green-400';
+        });
+    }
+}
+
+async function saveNotify(channel) {
+    const prefix = channel === 'dingtalk' ? 'dt' : channel === 'wecom' ? 'wecom' : 'email';
+    const webhook = document.getElementById(`${prefix}-webhook`).value.trim();
+    if (!webhook) { alert('请填写配置'); return; }
+    const res = await fetch('/api/watchlist/notify?user_id=1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel, webhook }),
+    });
+    const json = await res.json();
+    alert(json.msg);
+    loadNotifyConfig();
+}
+
+async function testPush(channel) {
+    const res = await fetch(`/api/watchlist/notify/test?channel=${channel}&user_id=1`, { method: 'POST' });
+    const json = await res.json();
+    alert(json.msg);
+}
+
+// 加载
+loadWatchlist();
+loadNotifyConfig();
+</script>
 {% endblock %}

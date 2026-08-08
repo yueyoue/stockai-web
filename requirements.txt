@@ -17,3 +17,5 @@ python-dotenv==1.0.1
 pydantic==2.9.0
 pydantic-settings==2.5.0
 bcrypt==4.2.0
+akshare>=1.14.0
+baostock>=0.8.8

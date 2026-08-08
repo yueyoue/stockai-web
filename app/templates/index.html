@@ -1,33 +1,115 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-    <div class="card"><div class="text-gray-400 text-sm">上证指数</div><div class="text-2xl font-bold stock-up">3,350.00</div><div class="stock-up text-sm">+1.25%</div></div>
-    <div class="card"><div class="text-gray-400 text-sm">深证成指</div><div class="text-2xl font-bold stock-up">10,800.00</div><div class="stock-up text-sm">+0.89%</div></div>
-    <div class="card"><div class="text-gray-400 text-sm">创业板指</div><div class="text-2xl font-bold stock-down">2,150.00</div><div class="stock-down text-sm">-0.32%</div></div>
+<!-- 搜索框 -->
+<div class="card mb-6">
+    <div class="flex space-x-2">
+        <input id="stock-input" type="text" placeholder="输入股票代码或名称搜索，如 600519 或 贵州茅台" 
+               class="flex-1 bg-gray-800 border border-gray-600 rounded px-4 py-3 text-white focus:outline-none focus:border-blue-500 text-lg"
+               oninput="searchStock(this.value)" autocomplete="off">
+        <button onclick="goStock()" class="bg-blue-600 hover:bg-blue-700 px-8 py-3 rounded font-medium text-lg">查询</button>
+    </div>
+    <div id="search-results" class="mt-2 hidden"></div>
 </div>
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+<!-- 大盘指数 -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
     <div class="card">
-        <h3 class="text-lg font-semibold mb-4">📊 市场概览</h3>
-        <div id="market-chart" style="height: 300px;"></div>
+        <div class="text-gray-400 text-sm">上证指数</div>
+        <div class="text-2xl font-bold text-red-500">3,350.00</div>
+        <div class="text-red-500 text-sm">+1.25%</div>
     </div>
     <div class="card">
-        <h3 class="text-lg font-semibold mb-4">🔥 热点板块</h3>
-        <div class="space-y-2">
-            <div class="flex justify-between p-2 bg-gray-800 rounded"><span>人工智能</span><span class="stock-up">+3.5%</span></div>
-            <div class="flex justify-between p-2 bg-gray-800 rounded"><span>半导体</span><span class="stock-up">+2.1%</span></div>
-            <div class="flex justify-between p-2 bg-gray-800 rounded"><span>新能源</span><span class="stock-down">-1.2%</span></div>
+        <div class="text-gray-400 text-sm">深证成指</div>
+        <div class="text-2xl font-bold text-red-500">10,800.00</div>
+        <div class="text-red-500 text-sm">+0.89%</div>
+    </div>
+    <div class="card">
+        <div class="text-gray-400 text-sm">创业板指</div>
+        <div class="text-2xl font-bold text-green-500">2,150.00</div>
+        <div class="text-green-500 text-sm">-0.32%</div>
+    </div>
+</div>
+
+<!-- 操作区 -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4">🔧 数据管理</h3>
+        <div class="space-y-3">
+            <button onclick="syncStockList()" class="w-full bg-blue-600 hover:bg-blue-700 py-2 rounded font-medium">
+                📋 同步股票列表
+            </button>
+            <div class="text-sm text-gray-400">首次使用需先同步股票列表，后续每日自动更新</div>
+        </div>
+    </div>
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4">📊 热门股票</h3>
+        <div id="hot-stocks" class="space-y-2">
+            <div class="flex justify-between items-center p-2 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/600519.SH'">
+                <span>600519 贵州茅台</span>
+            </div>
+            <div class="flex justify-between items-center p-2 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/300750.SZ'">
+                <span>300750 宁德时代</span>
+            </div>
+            <div class="flex justify-between items-center p-2 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/000858.SZ'">
+                <span>000858 五粮液</span>
+            </div>
         </div>
     </div>
 </div>
-<div class="card mt-4">
-    <h3 class="text-lg font-semibold mb-4">⚡ 快速查询</h3>
-    <div class="flex space-x-2">
-        <input id="stock-input" type="text" placeholder="输入股票代码，如 600519" class="flex-1 bg-gray-800 border border-gray-600 rounded px-4 py-2 text-white focus:outline-none focus:border-blue-500">
-        <button onclick="searchStock()" class="bg-blue-600 hover:bg-blue-700 px-6 py-2 rounded font-medium">查询</button>
-    </div>
-</div>
+
 <script>
-function searchStock(){const c=document.getElementById('stock-input').value.trim();if(c)window.location.href='/stock/'+c;}
-document.getElementById('stock-input').addEventListener('keypress',e=>{if(e.key==='Enter')searchStock();});
+// 搜索股票
+let searchTimer = null;
+async function searchStock(keyword) {
+    const resultsEl = document.getElementById('search-results');
+    if (!keyword || keyword.length < 1) {
+        resultsEl.classList.add('hidden');
+        return;
+    }
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(async () => {
+        try {
+            const res = await fetch(`/api/stock/search?q=${encodeURIComponent(keyword)}`);
+            const json = await res.json();
+            if (json.data && json.data.length > 0) {
+                resultsEl.innerHTML = json.data.slice(0, 10).map(s =>
+                    `<div class="p-2 hover:bg-gray-700 cursor-pointer rounded flex justify-between" onclick="window.location.href='/stock/${s.code}'">
+                        <span class="text-blue-400">${s.code}</span><span>${s.name}</span>
+                    </div>`
+                ).join('');
+                resultsEl.classList.remove('hidden');
+            } else {
+                resultsEl.innerHTML = '<div class="p-2 text-gray-500">未找到相关股票，请先同步股票列表</div>';
+                resultsEl.classList.remove('hidden');
+            }
+        } catch (e) {
+            console.error('搜索失败:', e);
+        }
+    }, 300);
+}
+
+function goStock() {
+    const code = document.getElementById('stock-input').value.trim();
+    if (code) window.location.href = '/stock/' + code;
+}
+
+document.getElementById('stock-input').addEventListener('keypress', e => { if (e.key === 'Enter') goStock(); });
+
+// 同步股票列表
+async function syncStockList() {
+    const btn = event.target;
+    btn.disabled = true;
+    btn.textContent = '⏳ 同步中...';
+    try {
+        const res = await fetch('/api/stock/sync', { method: 'POST' });
+        const json = await res.json();
+        alert(json.msg || '同步完成');
+    } catch (e) {
+        alert('同步失败: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '📋 同步股票列表';
+    }
+}
 </script>
 {% endblock %}

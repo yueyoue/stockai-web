@@ -1,28 +1,218 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="card mb-4">
+<!-- 股票头部 -->
+<div class="card mb-4" id="stock-header">
     <div class="flex items-center justify-between">
-        <div><h2 class="text-2xl font-bold">{{ stock_code }}</h2><p class="text-gray-400">个股详情页</p></div>
-        <button class="bg-yellow-600 hover:bg-yellow-700 px-4 py-2 rounded text-sm">⭐ 加入自选</button>
-    </div>
-</div>
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-    <div class="lg:col-span-2 card">
-        <h3 class="text-lg font-semibold mb-4">📈 K线图</h3>
-        <div id="kline-chart" style="height: 400px;" class="flex items-center justify-center text-gray-500">K线图表 - 数据加载中...</div>
-    </div>
-    <div class="card">
-        <h3 class="text-lg font-semibold mb-4">📊 基本面</h3>
-        <div class="space-y-3">
-            <div class="flex justify-between"><span class="text-gray-400">PE(TTM)</span><span>--</span></div>
-            <div class="flex justify-between"><span class="text-gray-400">PB</span><span>--</span></div>
-            <div class="flex justify-between"><span class="text-gray-400">ROE</span><span>--</span></div>
-            <div class="flex justify-between"><span class="text-gray-400">毛利率</span><span>--</span></div>
+        <div>
+            <h2 class="text-2xl font-bold" id="stock-title">{{ stock_code }}</h2>
+            <p class="text-gray-400" id="stock-name">加载中...</p>
+        </div>
+        <div class="text-right">
+            <div class="text-3xl font-bold" id="stock-price">--</div>
+            <div id="stock-change" class="text-lg">--</div>
         </div>
     </div>
+    <div class="grid grid-cols-4 gap-4 mt-4 text-sm">
+        <div><span class="text-gray-400">开盘</span><div id="info-open">--</div></div>
+        <div><span class="text-gray-400">最高</span><div id="info-high">--</div></div>
+        <div><span class="text-gray-400">最低</span><div id="info-low">--</div></div>
+        <div><span class="text-gray-400">成交量</span><div id="info-volume">--</div></div>
+    </div>
 </div>
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+
+<!-- K线图 -->
+<div class="card mb-4">
+    <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-semibold">📈 K线图</h3>
+        <div class="flex space-x-2">
+            <button onclick="loadKline(30)" class="px-3 py-1 text-sm bg-gray-700 hover:bg-blue-600 rounded">30日</button>
+            <button onclick="loadKline(60)" class="px-3 py-1 text-sm bg-gray-700 hover:bg-blue-600 rounded">60日</button>
+            <button onclick="loadKline(120)" class="px-3 py-1 text-sm bg-gray-700 hover:bg-blue-600 rounded selected">120日</button>
+            <button onclick="loadKline(250)" class="px-3 py-1 text-sm bg-gray-700 hover:bg-blue-600 rounded">250日</button>
+        </div>
+    </div>
+    <div id="kline-chart" style="height: 500px;"></div>
+</div>
+
+<!-- 技术指标 -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4">📊 MACD</h3>
+        <div id="macd-chart" style="height: 250px;"></div>
+    </div>
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4">📊 KDJ</h3>
+        <div id="kdj-chart" style="height: 250px;"></div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4">📊 RSI</h3>
+        <div id="rsi-chart" style="height: 250px;"></div>
+    </div>
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4">📊 布林带</h3>
+        <div id="boll-chart" style="height: 250px;"></div>
+    </div>
+</div>
+
+<!-- 基本面 & 研报 -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
     <div class="card"><h3 class="text-lg font-semibold mb-4">🤖 AI投研报告</h3><p class="text-gray-400">AI分析功能开发中...</p></div>
     <div class="card"><h3 class="text-lg font-semibold mb-4">📋 卖方研报</h3><p class="text-gray-400">研报聚合功能开发中...</p></div>
 </div>
+
+<script>
+const STOCK_CODE = "{{ stock_code }}";
+const stockUp = '#ef4444';
+const stockDown = '#22c55e';
+
+// 加载股票信息
+async function loadStockInfo() {
+    try {
+        const res = await fetch(`/api/stock/${STOCK_CODE}`);
+        const json = await res.json();
+        if (json.data) {
+            const d = json.data;
+            document.getElementById('stock-price').textContent = d.close.toFixed(2);
+            const changeEl = document.getElementById('stock-change');
+            changeEl.textContent = `${d.change_pct >= 0 ? '+' : ''}${d.change_pct}%`;
+            changeEl.className = `text-lg ${d.change_pct >= 0 ? 'text-red-500' : 'text-green-500'}`;
+            document.getElementById('info-open').textContent = d.open.toFixed(2);
+            document.getElementById('info-high').textContent = d.high.toFixed(2);
+            document.getElementById('info-low').textContent = d.low.toFixed(2);
+            document.getElementById('info-volume').textContent = (d.volume / 10000).toFixed(0) + '万';
+        }
+    } catch (e) {
+        console.error('加载股票信息失败:', e);
+    }
+}
+
+// K线图
+let klineChart = null;
+async function loadKline(days) {
+    const res = await fetch(`/api/stock/${STOCK_CODE}/indicators`);
+    const json = await res.json();
+    if (!json.ma || !json.ma.dates || json.ma.dates.length === 0) {
+        document.getElementById('kline-chart').innerHTML = '<div class="flex items-center justify-center h-full text-gray-500">暂无数据，请先同步K线数据</div>';
+        return;
+    }
+
+    const ma = json.ma;
+    const sliceStart = Math.max(0, ma.dates.length - days);
+    const dates = ma.dates.slice(sliceStart);
+    const klines = ma.klines.slice(sliceStart);
+    const ma5 = ma.ma5.slice(sliceStart);
+    const ma10 = ma.ma10.slice(sliceStart);
+    const ma20 = ma.ma20.slice(sliceStart);
+    const ma60 = ma.ma60.slice(sliceStart);
+
+    if (!klineChart) klineChart = echarts.init(document.getElementById('kline-chart'));
+
+    const option = {
+        animation: false,
+        tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+        legend: { data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60'], textStyle: { color: '#94a3b8' }, top: 0 },
+        grid: { left: 60, right: 60, top: 40, bottom: 80 },
+        xAxis: { type: 'category', data: dates, axisLabel: { color: '#64748b' }, axisLine: { lineStyle: { color: '#334155' } } },
+        yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: '#1e293b' } }, axisLabel: { color: '#64748b' } },
+        dataZoom: [{ type: 'inside', start: 0, end: 100 }, { type: 'slider', start: 0, end: 100, bottom: 10 }],
+        series: [
+            {
+                name: 'K线', type: 'candlestick',
+                data: klines.map(k => [k.open, k.close, k.low, k.high]),
+                itemStyle: { color: stockUp, color0: stockDown, borderColor: stockUp, borderColor0: stockDown }
+            },
+            { name: 'MA5', type: 'line', data: ma5, smooth: true, lineStyle: { width: 1 }, symbol: 'none', itemStyle: { color: '#f59e0b' } },
+            { name: 'MA10', type: 'line', data: ma10, smooth: true, lineStyle: { width: 1 }, symbol: 'none', itemStyle: { color: '#3b82f6' } },
+            { name: 'MA20', type: 'line', data: ma20, smooth: true, lineStyle: { width: 1 }, symbol: 'none', itemStyle: { color: '#a855f7' } },
+            { name: 'MA60', type: 'line', data: ma60, smooth: true, lineStyle: { width: 1 }, symbol: 'none', itemStyle: { color: '#6ee7b7' } },
+        ]
+    };
+    klineChart.setOption(option);
+
+    // 同步加载其他指标
+    loadMACD(json.macd, dates);
+    loadKDJ(json.kdj, dates);
+    loadRSI(json.rsi, dates);
+    loadBOLL(json.boll, dates);
+}
+
+function loadMACD(data, dates) {
+    if (!data || !data.dates) return;
+    const chart = echarts.init(document.getElementById('macd-chart'));
+    chart.setOption({
+        animation: false,
+        tooltip: { trigger: 'axis' },
+        legend: { data: ['DIF', 'DEA', 'MACD'], textStyle: { color: '#94a3b8' }, top: 0 },
+        grid: { left: 60, right: 20, top: 30, bottom: 30 },
+        xAxis: { type: 'category', data: data.dates, axisLabel: { show: false } },
+        yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: '#1e293b' } }, axisLabel: { color: '#64748b' } },
+        series: [
+            { name: 'DIF', type: 'line', data: data.dif, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#3b82f6' } },
+            { name: 'DEA', type: 'line', data: data.dea, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#f59e0b' } },
+            { name: 'MACD', type: 'bar', data: data.macd, itemStyle: { color: p => p.value >= 0 ? stockUp : stockDown } },
+        ]
+    });
+}
+
+function loadKDJ(data, dates) {
+    if (!data || !data.dates) return;
+    const chart = echarts.init(document.getElementById('kdj-chart'));
+    chart.setOption({
+        animation: false,
+        tooltip: { trigger: 'axis' },
+        legend: { data: ['K', 'D', 'J'], textStyle: { color: '#94a3b8' }, top: 0 },
+        grid: { left: 60, right: 20, top: 30, bottom: 30 },
+        xAxis: { type: 'category', data: data.dates, axisLabel: { show: false } },
+        yAxis: { type: 'value', splitLine: { lineStyle: { color: '#1e293b' } }, axisLabel: { color: '#64748b' } },
+        series: [
+            { name: 'K', type: 'line', data: data.k, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#3b82f6' } },
+            { name: 'D', type: 'line', data: data.d, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#f59e0b' } },
+            { name: 'J', type: 'line', data: data.j, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#a855f7' } },
+        ]
+    });
+}
+
+function loadRSI(data, dates) {
+    if (!data || !data.dates) return;
+    const chart = echarts.init(document.getElementById('rsi-chart'));
+    chart.setOption({
+        animation: false,
+        tooltip: { trigger: 'axis' },
+        legend: { data: ['RSI6', 'RSI12', 'RSI24'], textStyle: { color: '#94a3b8' }, top: 0 },
+        grid: { left: 60, right: 20, top: 30, bottom: 30 },
+        xAxis: { type: 'category', data: data.dates, axisLabel: { show: false } },
+        yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { color: '#1e293b' } }, axisLabel: { color: '#64748b' } },
+        series: [
+            { name: 'RSI6', type: 'line', data: data.rsi6, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#3b82f6' } },
+            { name: 'RSI12', type: 'line', data: data.rsi12, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#f59e0b' } },
+            { name: 'RSI24', type: 'line', data: data.rsi24, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#a855f7' } },
+        ]
+    });
+}
+
+function loadBOLL(data, dates) {
+    if (!data || !data.dates) return;
+    const chart = echarts.init(document.getElementById('boll-chart'));
+    chart.setOption({
+        animation: false,
+        tooltip: { trigger: 'axis' },
+        legend: { data: ['上轨', '中轨', '下轨'], textStyle: { color: '#94a3b8' }, top: 0 },
+        grid: { left: 60, right: 20, top: 30, bottom: 30 },
+        xAxis: { type: 'category', data: data.dates, axisLabel: { show: false } },
+        yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: '#1e293b' } }, axisLabel: { color: '#64748b' } },
+        series: [
+            { name: '上轨', type: 'line', data: data.upper, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#ef4444' } },
+            { name: '中轨', type: 'line', data: data.mid, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#f59e0b' } },
+            { name: '下轨', type: 'line', data: data.lower, symbol: 'none', lineStyle: { width: 1 }, itemStyle: { color: '#22c55e' } },
+        ]
+    });
+}
+
+// 页面加载
+loadStockInfo();
+loadKline(120);
+</script>
 {% endblock %}

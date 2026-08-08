@@ -50,6 +50,13 @@ async def watchlist_page(request: Request):
     )
 
 
+@app.get("/reports", response_class=HTMLResponse)
+async def reports_page(request: Request):
+    return templates.TemplateResponse(
+        "reports.html", {"request": request, "title": "研报频道 - StockAI", "app_name": settings.APP_NAME}
+    )
+
+
 @app.get("/chat", response_class=HTMLResponse)
 async def chat_page(request: Request):
     return templates.TemplateResponse(

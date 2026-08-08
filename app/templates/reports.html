@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+    <div>
+        <h2 class="text-2xl font-bold">📋 卖方研报频道</h2>
+        <p class="text-gray-400 text-sm">全市场券商研报聚合 · 按时间排序 · 实时更新</p>
+    </div>
+    <button onclick="syncAllReports()" id="btn-sync-all" class="px-6 py-2 bg-blue-600 hover:bg-blue-700 rounded font-medium">
+        🔄 抓取最新研报
+    </button>
+</div>
+
+<!-- 统计卡片 -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <div class="card text-center">
+        <div class="text-gray-400 text-xs">总研报数</div>
+        <div class="text-2xl font-bold text-blue-400" id="stat-total">--</div>
+    </div>
+    <div class="card text-center">
+        <div class="text-gray-400 text-xs">覆盖机构</div>
+        <div class="text-2xl font-bold text-green-400" id="stat-orgs">--</div>
+    </div>
+    <div class="card text-center">
+        <div class="text-gray-400 text-xs">今日新增</div>
+        <div class="text-2xl font-bold text-yellow-400" id="stat-today">--</div>
+    </div>
+    <div class="card text-center">
+        <div class="text-gray-400 text-xs">买入评级</div>
+        <div class="text-2xl font-bold text-red-400" id="stat-buy">--</div>
+    </div>
+</div>
+
+<!-- 筛选栏 -->
+<div class="card mb-4">
+    <div class="flex flex-wrap gap-3 items-center">
+        <input id="filter-keyword" type="text" placeholder="🔍 搜索标题/机构/分析师..."
+               class="bg-gray-800 border border-gray-600 rounded px-4 py-2 text-sm w-64 focus:outline-none focus:border-blue-500"
+               oninput="debounceSearch()">
+
+        <select id="filter-type" onchange="resetAndLoad()" class="bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm">
+            <option value="">全部类型</option>
+            <option value="stock">个股研报</option>
+            <option value="industry">行业研报</option>
+            <option value="strategy">策略研报</option>
+        </select>
+
+        <select id="filter-rating" onchange="resetAndLoad()" class="bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm">
+            <option value="">全部评级</option>
+            <option value="买入">买入</option>
+            <option value="增持">增持</option>
+            <option value="中性">中性</option>
+            <option value="减持">减持</option>
+            <option value="卖出">卖出</option>
+        </select>
+
+        <select id="filter-org" onchange="resetAndLoad()" class="bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm">
+            <option value="">全部机构</option>
+        </select>
+
+        <select id="filter-days" onchange="resetAndLoad()" class="bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm">
+            <option value="7">近7天</option>
+            <option value="30" selected>近30天</option>
+            <option value="90">近90天</option>
+            <option value="180">近半年</option>
+            <option value="365">近一年</option>
+            <option value="0">全部</option>
+        </select>
+
+        <button onclick="resetAndLoad()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">筛选</button>
+    </div>
+</div>
+
+<!-- 内容区 -->
+<div class="grid grid-cols-1 lg:grid-cols-4 gap-4">
+    <!-- 研报列表 -->
+    <div class="lg:col-span-3">
+        <div id="report-list" class="space-y-3">
+            <div class="text-center py-12 text-gray-500">
+                <p class="text-4xl mb-4">📋</p>
+                <p>点击「抓取最新研报」获取数据</p>
+            </div>
+        </div>
+        <div id="report-pagination" class="flex justify-center items-center mt-6 space-x-2"></div>
+        <div id="report-info" class="text-center text-gray-500 text-sm mt-2"></div>
+    </div>
+
+    <!-- 右侧统计 -->
+    <div class="space-y-4">
+        <!-- 每日趋势 -->
+        <div class="card">
+            <h4 class="text-sm font-semibold text-gray-400 mb-3">📈 每日研报数量</h4>
+            <div id="daily-chart" style="height: 200px;"></div>
+        </div>
+
+        <!-- 评级分布 -->
+        <div class="card">
+            <h4 class="text-sm font-semibold text-gray-400 mb-3">📊 评级分布</h4>
+            <div id="rating-pie" style="height: 200px;"></div>
+        </div>
+
+        <!-- 活跃机构 -->
+        <div class="card">
+            <h4 class="text-sm font-semibold text-gray-400 mb-3">🏢 活跃机构 TOP10</h4>
+            <div id="org-ranking" class="space-y-2 text-sm"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentPage = 1;
+let searchTimer = null;
+
+function debounceSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => resetAndLoad(), 500);
+}
+
+function resetAndLoad() {
+    currentPage = 1;
+    loadReports();
+}
+
+async function loadReports() {
+    const keyword = document.getElementById('filter-keyword').value;
+    const reportType = document.getElementById('filter-type').value;
+    const rating = document.getElementById('filter-rating').value;
+    const org = document.getElementById('filter-org').value;
+    const days = document.getElementById('filter-days').value;
+
+    const params = new URLSearchParams({
+        page: currentPage,
+        page_size: 15,
+        days: days,
+    });
+    if (keyword) params.set('keyword', keyword);
+    if (reportType) params.set('report_type', reportType);
+    if (rating) params.set('rating', rating);
+    if (org) params.set('org_name', org);
+
+    try {
+        const res = await fetch(`/api/report/list?${params}`);
+        const json = await res.json();
+
+        const listEl = document.getElementById('report-list');
+        if (!json.data || json.data.length === 0) {
+            listEl.innerHTML = '<div class="text-center py-12 text-gray-500"><p class="text-4xl mb-4">📭</p><p>暂无研报数据</p></div>';
+            document.getElementById('report-pagination').innerHTML = '';
+            document.getElementById('report-info').innerHTML = '';
+            return;
+        }
+
+        listEl.innerHTML = json.data.map(r => {
+            const ratingColors = {
+                '买入': 'bg-red-600 text-white', '增持': 'bg-orange-500 text-white',
+                '中性': 'bg-gray-500 text-white', '减持': 'bg-green-600 text-white',
+                '卖出': 'bg-green-700 text-white'
+            };
+            const ratingClass = ratingColors[r.rating] || 'bg-gray-600 text-gray-300';
+
+            // 研报类型标签
+            let typeTag = '';
+            const title = r.title;
+            if (title.includes('行业') || title.includes('板块') || title.includes('赛道')) {
+                typeTag = '<span class="bg-purple-600 text-xs px-2 py-0.5 rounded text-white">行业</span>';
+            } else if (title.includes('策略') || title.includes('宏观') || title.includes('展望')) {
+                typeTag = '<span class="bg-indigo-600 text-xs px-2 py-0.5 rounded text-white">策略</span>';
+            } else if (r.stock_code) {
+                typeTag = '<span class="bg-blue-600 text-xs px-2 py-0.5 rounded text-white">个股</span>';
+            }
+
+            return `<div class="bg-gray-800 rounded p-4 hover:bg-gray-750 transition-colors">
+                <div class="flex items-start justify-between">
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center space-x-2 mb-2 flex-wrap">
+                            ${typeTag}
+                            ${r.rating ? `<span class="${ratingClass} text-xs px-2 py-0.5 rounded">${r.rating}</span>` : ''}
+                            <span class="text-sm text-blue-400 font-medium">${r.org_name}</span>
+                            ${r.stock_code ? `<a href="/stock/${r.stock_code}" class="text-xs text-gray-400 hover:text-blue-400">${r.stock_code}</a>` : ''}
+                            <span class="text-xs text-gray-500">${r.publish_date}</span>
+                        </div>
+                        <h4 class="text-sm font-medium text-gray-200 mb-1 truncate">${r.title}</h4>
+                        ${r.analyst ? `<div class="text-xs text-gray-500">👤 ${r.analyst}</div>` : ''}
+                        ${r.ai_summary ? `<div class="text-xs text-gray-400 mt-2 p-2 bg-gray-900 rounded">🤖 ${r.ai_summary}</div>` : ''}
+                    </div>
+                    <div class="flex flex-col items-end ml-4 flex-shrink-0">
+                        ${r.target_price ? `<div class="text-right"><div class="text-xs text-gray-500">目标价</div><div class="text-lg font-bold text-yellow-400">¥${r.target_price}</div></div>` : ''}
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+
+        // 分页
+        const totalPages = json.pages || Math.ceil(json.total / json.page_size);
+        const pagEl = document.getElementById('report-pagination');
+        let pagHtml = '';
+        if (totalPages > 1) {
+            if (currentPage > 1) pagHtml += `<button onclick="currentPage--;loadReports()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">‹ 上一页</button>`;
+            const start = Math.max(1, currentPage - 2);
+            const end = Math.min(totalPages, currentPage + 2);
+            if (start > 1) pagHtml += `<button onclick="currentPage=1;loadReports()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">1</button>`;
+            if (start > 2) pagHtml += `<span class="text-gray-500">...</span>`;
+            for (let i = start; i <= end; i++) {
+                pagHtml += `<button onclick="currentPage=${i};loadReports()" class="px-3 py-1 rounded text-sm ${i === currentPage ? 'bg-blue-600' : 'bg-gray-700 hover:bg-gray-600'}">${i}</button>`;
+            }
+            if (end < totalPages - 1) pagHtml += `<span class="text-gray-500">...</span>`;
+            if (end < totalPages) pagHtml += `<button onclick="currentPage=${totalPages};loadReports()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">${totalPages}</button>`;
+            if (currentPage < totalPages) pagHtml += `<button onclick="currentPage++;loadReports()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">下一页 ›</button>`;
+        }
+        pagEl.innerHTML = pagHtml;
+        document.getElementById('report-info').innerHTML = `共 ${json.total} 篇研报 · 第 ${json.page}/${totalPages} 页`;
+
+    } catch (e) {
+        console.error('加载研报失败:', e);
+    }
+}
+
+async function loadStats() {
+    try {
+        // 总数
+        const res1 = await fetch('/api/report/list?page_size=1');
+        const j1 = await res1.json();
+        document.getElementById('stat-total').textContent = j1.total || 0;
+
+        // 机构数
+        const res2 = await fetch('/api/report/orgs');
+        const j2 = await res2.json();
+        document.getElementById('stat-orgs').textContent = j2.data ? j2.data.length : 0;
+
+        // 填充机构筛选下拉
+        if (j2.data) {
+            const orgSelect = document.getElementById('filter-org');
+            j2.data.forEach(org => {
+                const opt = document.createElement('option');
+                opt.value = org;
+                opt.textContent = org;
+                orgSelect.appendChild(opt);
+            });
+        }
+
+        // 今日新增
+        const res3 = await fetch('/api/report/list?days=1&page_size=1');
+        const j3 = await res3.json();
+        document.getElementById('stat-today').textContent = j3.total || 0;
+
+        // 买入评级
+        const res4 = await fetch('/api/report/rating-stats');
+        const j4 = await res4.json();
+        document.getElementById('stat-buy').textContent = j4.data ? (j4.data['买入'] || 0) : 0;
+
+        // 评级饼图
+        if (j4.data && Object.keys(j4.data).length > 0) {
+            const chart = echarts.init(document.getElementById('rating-pie'));
+            chart.setOption({
+                animation: false,
+                tooltip: { trigger: 'item', formatter: '{b}: {c}篇 ({d}%)' },
+                series: [{
+                    type: 'pie', radius: ['40%', '70%'],
+                    label: { color: '#94a3b8', fontSize: 10 },
+                    data: Object.entries(j4.data).map(([name, value]) => ({ name, value })),
+                    itemStyle: { color: p => {
+                        const colors = { '买入': '#ef4444', '增持': '#f97316', '中性': '#6b7280', '减持': '#22c55e', '卖出': '#16a34a' };
+                        return colors[p.name] || '#64748b';
+                    }}
+                }]
+            });
+        }
+
+        // 每日趋势
+        const res5 = await fetch('/api/report/daily-stats?days=30');
+        const j5 = await res5.json();
+        if (j5.data && j5.data.length > 0) {
+            const chart = echarts.init(document.getElementById('daily-chart'));
+            chart.setOption({
+                animation: false,
+                tooltip: { trigger: 'axis' },
+                grid: { left: 40, right: 10, top: 10, bottom: 20 },
+                xAxis: { type: 'category', data: j5.data.map(d => d.date.slice(5)), axisLabel: { color: '#64748b', fontSize: 10 } },
+                yAxis: { type: 'value', splitLine: { lineStyle: { color: '#1e293b' } }, axisLabel: { color: '#64748b', fontSize: 10 } },
+                series: [{ type: 'bar', data: j5.data.map(d => d.count), itemStyle: { color: '#3b82f6' } }]
+            });
+        }
+
+        // 活跃机构
+        const res6 = await fetch('/api/report/org-stats');
+        const j6 = await res6.json();
+        if (j6.data && j6.data.length > 0) {
+            document.getElementById('org-ranking').innerHTML = j6.data.slice(0, 10).map((o, i) => {
+                const barWidth = Math.min(100, (o.count / j6.data[0].count) * 100);
+                return `<div>
+                    <div class="flex justify-between mb-1">
+                        <span class="text-gray-300">${i + 1}. ${o.org_name}</span>
+                        <span class="text-gray-500">${o.count}篇</span>
+                    </div>
+                    <div class="w-full bg-gray-700 rounded-full h-1.5">
+                        <div class="h-1.5 rounded-full bg-blue-500" style="width:${barWidth}%"></div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+    } catch (e) {
+        console.error('加载统计失败:', e);
+    }
+}
+
+async function syncAllReports() {
+    const btn = document.getElementById('btn-sync-all');
+    btn.disabled = true;
+    btn.textContent = '⏳ 抓取中...';
+    try {
+        const res = await fetch('/api/report/sync?report_type=all', { method: 'POST' });
+        const json = await res.json();
+        alert(json.msg || '抓取完成');
+        loadReports();
+        loadStats();
+    } catch (e) {
+        alert('抓取失败: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄 抓取最新研报';
+    }
+}
+
+// 页面加载
+loadReports();
+loadStats();
+</script>
+{% endblock %}

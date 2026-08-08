@@ -4,7 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import HTMLResponse
 from app.config import settings
-from app.routers import auth, stock, financial, watchlist, chat
+from app.routers import auth, stock, financial, report, watchlist, chat
 from app.tasks.scheduler import init_scheduler, stop_scheduler
 
 
@@ -24,6 +24,7 @@ templates = Jinja2Templates(directory="app/templates")
 app.include_router(auth.router, prefix="/auth", tags=["认证"])
 app.include_router(stock.router, prefix="/api/stock", tags=["行情"])
 app.include_router(financial.router, prefix="/api/financial", tags=["基本面"])
+app.include_router(report.router, prefix="/api/report", tags=["研报"])
 app.include_router(watchlist.router, prefix="/api/watchlist", tags=["自选股"])
 app.include_router(chat.router, prefix="/api/chat", tags=["AI问股"])
 

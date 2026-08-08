@@ -143,6 +143,41 @@
     </div>
 </div>
 
+<!-- 卖方研报聚合 -->
+<div class="card mb-4">
+    <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-semibold">📋 卖方研报</h3>
+        <button onclick="syncReports()" id="btn-sync-report" class="px-4 py-1 text-sm bg-blue-600 hover:bg-blue-700 rounded">抓取研报</button>
+    </div>
+    <div class="flex flex-wrap gap-2 mb-4">
+        <select id="filter-rating" onchange="loadReports()" class="bg-gray-800 border border-gray-600 rounded px-3 py-1 text-sm">
+            <option value="">全部评级</option>
+            <option value="买入">买入</option>
+            <option value="增持">增持</option>
+            <option value="中性">中性</option>
+            <option value="减持">减持</option>
+        </select>
+        <select id="filter-days" onchange="loadReports()" class="bg-gray-800 border border-gray-600 rounded px-3 py-1 text-sm">
+            <option value="30">近30天</option>
+            <option value="90" selected>近90天</option>
+            <option value="180">近半年</option>
+            <option value="365">近一年</option>
+        </select>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2">
+            <div id="report-list" class="space-y-3"><p class="text-gray-500 text-center py-8">点击「抓取研报」获取数据</p></div>
+            <div id="report-pagination" class="flex justify-center mt-4 space-x-2"></div>
+        </div>
+        <div>
+            <h4 class="text-sm font-semibold text-gray-400 mb-3">📊 评级分布</h4>
+            <div id="rating-pie" style="height: 250px;"></div>
+            <h4 class="text-sm font-semibold text-gray-400 mb-3 mt-4">🏢 机构覆盖</h4>
+            <div id="org-list" class="space-y-1 text-sm"></div>
+        </div>
+    </div>
+</div>
+
 <!-- 技术指标 -->
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
     <div class="card">
@@ -464,9 +499,125 @@ async function syncFinancial() {
     }
 }
 
+// ==========================================
+// 卖方研报
+// ==========================================
+
+let reportPage = 1;
+
+async function loadReports() {
+    const rating = document.getElementById('filter-rating').value;
+    const days = document.getElementById('filter-days').value;
+    try {
+        const res = await fetch(`/api/report/list?stock_code=${STOCK_CODE}&rating=${rating}&days=${days}&page=${reportPage}&page_size=10`);
+        const json = await res.json();
+        const listEl = document.getElementById('report-list');
+
+        if (!json.data || json.data.length === 0) {
+            listEl.innerHTML = '<p class="text-gray-500 text-center py-8">暂无研报数据，点击「抓取研报」获取</p>';
+            return;
+        }
+
+        listEl.innerHTML = json.data.map(r => {
+            const ratingColor = {
+                '买入': 'bg-red-600', '增持': 'bg-orange-500', '中性': 'bg-gray-500',
+                '减持': 'bg-green-600', '卖出': 'bg-green-700'
+            }[r.rating] || 'bg-gray-600';
+            return `<div class="bg-gray-800 rounded p-4 hover:bg-gray-750">
+                <div class="flex items-start justify-between">
+                    <div class="flex-1">
+                        <div class="flex items-center space-x-2 mb-1">
+                            ${r.rating ? `<span class="${ratingColor} text-xs px-2 py-0.5 rounded">${r.rating}</span>` : ''}
+                            <span class="text-sm text-gray-400">${r.org_name}</span>
+                            <span class="text-xs text-gray-500">${r.publish_date}</span>
+                        </div>
+                        <h4 class="text-sm font-medium text-gray-200 mb-1">${r.title}</h4>
+                        ${r.analyst ? `<div class="text-xs text-gray-500">分析师: ${r.analyst}</div>` : ''}
+                        ${r.ai_summary ? `<div class="text-xs text-gray-400 mt-2 p-2 bg-gray-900 rounded">🤖 ${r.ai_summary}</div>` : ''}
+                    </div>
+                    ${r.target_price ? `<div class="text-right ml-4"><div class="text-xs text-gray-500">目标价</div><div class="text-lg font-bold text-yellow-400">¥${r.target_price}</div></div>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+
+        // 分页
+        const totalPages = Math.ceil(json.total / json.page_size);
+        const pagEl = document.getElementById('report-pagination');
+        let pagHtml = '';
+        if (totalPages > 1) {
+            if (reportPage > 1) pagHtml += `<button onclick="reportPage--;loadReports()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">上一页</button>`;
+            pagHtml += `<span class="px-3 py-1 text-sm text-gray-400">${reportPage} / ${totalPages}</span>`;
+            if (reportPage < totalPages) pagHtml += `<button onclick="reportPage++;loadReports()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">下一页</button>`;
+        }
+        pagEl.innerHTML = pagHtml;
+    } catch (e) {
+        console.error('加载研报失败:', e);
+    }
+}
+
+async function loadReportStats() {
+    try {
+        // 评级分布
+        const res1 = await fetch(`/api/report/rating-stats?stock_code=${STOCK_CODE}`);
+        const json1 = await res1.json();
+        if (json1.data && Object.keys(json1.data).length > 0) {
+            const pieData = Object.entries(json1.data).map(([name, value]) => ({ name, value }));
+            const chart = echarts.init(document.getElementById('rating-pie'));
+            chart.setOption({
+                animation: false,
+                tooltip: { trigger: 'item', formatter: '{b}: {c}篇 ({d}%)' },
+                series: [{
+                    type: 'pie', radius: ['40%', '70%'],
+                    label: { color: '#94a3b8', fontSize: 11 },
+                    data: pieData,
+                    itemStyle: { color: p => {
+                        const colors = { '买入': '#ef4444', '增持': '#f97316', '中性': '#6b7280', '减持': '#22c55e', '卖出': '#16a34a' };
+                        return colors[p.name] || '#64748b';
+                    }}
+                }]
+            });
+        }
+
+        // 机构覆盖
+        const res2 = await fetch(`/api/report/org-stats?stock_code=${STOCK_CODE}`);
+        const json2 = await res2.json();
+        if (json2.data && json2.data.length > 0) {
+            document.getElementById('org-list').innerHTML = json2.data.slice(0, 8).map(o =>
+                `<div class="flex justify-between items-center py-1">
+                    <span class="text-gray-300">${o.org_name}</span>
+                    <span class="text-gray-500">${o.count}篇</span>
+                </div>`
+            ).join('');
+        }
+    } catch (e) {
+        console.error('加载研报统计失败:', e);
+    }
+}
+
+async function syncReports() {
+    const btn = document.getElementById('btn-sync-report');
+    btn.disabled = true;
+    btn.textContent = '⏳ 抓取中...';
+    try {
+        const res = await fetch(`/api/report/sync?stock_code=${STOCK_CODE}`, { method: 'POST' });
+        const json = await res.json();
+        alert(json.msg || '抓取完成');
+        reportPage = 1;
+        loadReports();
+        loadReportStats();
+    } catch (e) {
+        alert('抓取失败: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '抓取研报';
+    }
+}
+
 // 页面加载
 loadStockInfo();
 loadKline(120);
 loadFinancial();
+loadReports();
+loadReportStats();
 </script>
 {% endblock %}

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc, func, or_
 from loguru import logger
 
-from app.models.stock import ResearchReport
+from app.models.stock import ResearchReport, StockBasic
 
 
 class ReportService:
@@ -26,65 +26,47 @@ class ReportService:
     def fetch_reports(self, stock_code: str = "", report_type: str = "all") -> list:
         """
         从 AkShare 获取研报数据
-        report_type: all=全部, stock=个股, industry=行业, strategy=策略
+        stock_code: 指定股票代码，为空则抓取热门股票
+        report_type: all/stock/industry/strategy
         """
         try:
             import akshare as ak
             reports = []
 
-            # 1. 个股研报
-            if stock_code and report_type in ("all", "stock"):
-                code = stock_code.split(".")[0] if "." in stock_code else stock_code
-                try:
-                    df = ak.stock_research_report_em(symbol=code)
-                    if not df.empty:
-                        for _, row in df.iterrows():
-                            r = self._parse_report_row(row, stock_code, "个股")
-                            if r:
-                                reports.append(r)
-                        logger.info(f"获取 {stock_code} 个股研报 {len(reports)} 篇")
-                except Exception as e:
-                    logger.warning(f"获取个股研报失败: {e}")
+            # 确定要抓取的股票列表
+            target_codes = []
+            if stock_code:
+                target_codes = [stock_code]
+            else:
+                # 全市场研报：抓取热门股票的研报
+                # 从数据库取市值较大的股票
+                popular_stocks = self.db.query(StockBasic.stock_code).filter(
+                    StockBasic.stock_code.in_([
+                        "600519.SH", "000858.SZ", "300750.SZ", "601318.SH", "000001.SZ",
+                        "600036.SH", "601398.SH", "601288.SH", "600276.SH", "000333.SZ",
+                        "600900.SH", "601012.SH", "600030.SH", "300059.SZ", "002714.SZ",
+                        "601899.SH", "600809.SH", "000568.SZ", "002304.SZ", "601166.SH",
+                        "000725.SZ", "600000.SH", "601668.SH", "600585.SH", "002352.SZ",
+                        "300760.SZ", "688981.SH", "601888.SH", "300015.SZ", "600031.SH",
+                    ])
+                ).all()
+                target_codes = [s[0] for s in popular_stocks]
 
-            # 2. 全市场研报（不限股票代码）
-            if report_type in ("all", "market"):
+            # 逐个抓取
+            for code in target_codes[:20]:  # 最多抓20只，避免太慢
                 try:
-                    df = ak.stock_research_report_em(symbol="全部")
-                    if not df.empty:
-                        count = 0
-                        for _, row in df.iterrows():
-                            r = self._parse_report_row(row, "", "全市场")
-                            if r:
-                                reports.append(r)
-                                count += 1
-                        logger.info(f"获取全市场研报 {count} 篇")
-                except Exception as e:
-                    logger.warning(f"获取全市场研报失败: {e}")
+                    raw_code = code.split(".")[0] if "." in code else code
+                    df = ak.stock_research_report_em(symbol=raw_code)
+                    if df.empty:
+                        continue
 
-            # 3. 行业研报
-            if report_type in ("all", "industry"):
-                try:
-                    # 尝试获取行业研报
-                    industry_keywords = ["行业", "板块", "赛道", "领域"]
-                    # 从全市场研报中筛选行业相关的
-                    for r in reports[:]:
-                        title = r.get("title", "")
-                        if any(kw in title for kw in industry_keywords):
-                            r["report_type"] = "行业"
+                    for _, row in df.iterrows():
+                        r = self._parse_report_row(row, code, report_type)
+                        if r:
+                            reports.append(r)
                 except Exception as e:
-                    logger.warning(f"处理行业研报失败: {e}")
-
-            # 4. 策略研报
-            if report_type in ("all", "strategy"):
-                try:
-                    strategy_keywords = ["策略", "宏观", "市场", "A股", "大盘", "趋势", "展望", "配置"]
-                    for r in reports[:]:
-                        title = r.get("title", "")
-                        if any(kw in title for kw in strategy_keywords):
-                            if r.get("report_type", "") != "行业":
-                                r["report_type"] = "策略"
-                except Exception as e:
-                    logger.warning(f"处理策略研报失败: {e}")
+                    logger.warning(f"获取 {code} 研报失败: {e}")
+                    continue
 
             # 去重
             seen = set()
@@ -95,6 +77,7 @@ class ReportService:
                     seen.add(h)
                     unique_reports.append(r)
 
+            logger.info(f"共获取 {len(unique_reports)} 篇研报")
             return unique_reports
 
         except ImportError:
@@ -105,10 +88,14 @@ class ReportService:
             return []
 
     def _parse_report_row(self, row, stock_code: str, default_type: str) -> dict:
-        """解析单条研报数据"""
+        """解析单条研报数据 - 适配 AkShare 实际列名"""
+        # AkShare 实际列名: 报告名称, 东财评级, 机构, 日期, 报告PDF链接, 股票代码, 股票简称, 行业
         title = str(row.get("报告名称", "")).strip()
         org = str(row.get("机构", "")).strip()
         pub_date = str(row.get("日期", ""))
+        rating = str(row.get("东财评级", "")).strip()  # 注意：是"东财评级"不是"评级"
+        pdf_url = str(row.get("报告PDF链接", "")).strip()
+        industry = str(row.get("行业", "")).strip()
 
         if not title or not org:
             return None
@@ -122,33 +109,33 @@ class ReportService:
         except:
             dt = date.today()
 
-        # 获取股票代码
-        code = stock_code or str(row.get("股票代码", ""))
-        if code and "." not in code:
-            if code.startswith("6"):
-                code = f"{code}.SH"
-            elif code.startswith(("0", "3")):
-                code = f"{code}.SZ"
-            elif code.startswith(("4", "8")):
-                code = f"{code}.BJ"
+        # 股票代码
+        code = stock_code
+        if not code:
+            raw_code = str(row.get("股票代码", ""))
+            if raw_code:
+                if raw_code.startswith("6"):
+                    code = f"{raw_code}.SH"
+                elif raw_code.startswith(("0", "3")):
+                    code = f"{raw_code}.SZ"
 
         # 判断研报类型
         report_type = default_type
-        title_lower = title
-        if any(kw in title_lower for kw in ["行业", "板块", "赛道"]):
+        if any(kw in title for kw in ["行业", "板块", "赛道", "领域"]):
             report_type = "行业"
-        elif any(kw in title_lower for kw in ["策略", "宏观", "市场展望", "配置"]):
+        elif any(kw in title for kw in ["策略", "宏观", "市场展望", "配置"]):
             report_type = "策略"
-        elif any(kw in title_lower for kw in ["公司", "个股", "深度"]):
-            report_type = "个股"
 
         return {
             "stock_code": code,
             "title": title,
             "org_name": org,
-            "analyst": str(row.get("作者", "")),
+            "analyst": "",  # AkShare 接口没有作者字段
             "publish_date": dt,
-            "rating": str(row.get("评级", "")),
+            "rating": rating,
+            "target_price": None,
+            "pdf_url": pdf_url if pdf_url and pdf_url != "nan" else "",
+            "industry": industry,
             "report_type": report_type,
             "title_hash": self._make_hash(title, org, str(dt)),
         }
@@ -174,6 +161,7 @@ class ReportService:
                 analyst=r.get("analyst", ""),
                 publish_date=r["publish_date"],
                 rating=r.get("rating", ""),
+                source_pdf_url=r.get("pdf_url", ""),
                 title_hash=r["title_hash"],
             )
             self.db.add(report)
@@ -217,7 +205,7 @@ class ReportService:
             start_date = date.today() - timedelta(days=days)
             query = query.filter(ResearchReport.publish_date >= start_date)
 
-        # 研报类型筛选（通过标题关键词）
+        # 研报类型筛选
         if report_type == "industry":
             query = query.filter(
                 or_(
@@ -232,13 +220,7 @@ class ReportService:
                     ResearchReport.title.like("%策略%"),
                     ResearchReport.title.like("%宏观%"),
                     ResearchReport.title.like("%展望%"),
-                    ResearchReport.title.like("%配置%"),
                 )
-            )
-        elif report_type == "stock":
-            query = query.filter(
-                ResearchReport.stock_code != "",
-                ResearchReport.stock_code.isnot(None),
             )
 
         total = query.count()
@@ -270,7 +252,6 @@ class ReportService:
         }
 
     def get_org_stats(self, stock_code: str = "") -> list:
-        """获取机构统计"""
         query = self.db.query(
             ResearchReport.org_name,
             func.count(ResearchReport.id).label("count"),
@@ -278,42 +259,23 @@ class ReportService:
         )
         if stock_code:
             query = query.filter(ResearchReport.stock_code == stock_code)
-
-        results = (
-            query.group_by(ResearchReport.org_name)
-            .order_by(desc("count"))
-            .limit(20)
-            .all()
-        )
-
-        return [
-            {"org_name": r.org_name, "count": r.count, "latest_date": str(r.latest)}
-            for r in results
-        ]
+        results = query.group_by(ResearchReport.org_name).order_by(desc("count")).limit(20).all()
+        return [{"org_name": r.org_name, "count": r.count, "latest_date": str(r.latest)} for r in results]
 
     def get_rating_stats(self, stock_code: str = "") -> dict:
-        """获取评级分布"""
         query = self.db.query(
             ResearchReport.rating,
             func.count(ResearchReport.id).label("count"),
-        ).filter(
-            ResearchReport.rating != "",
-            ResearchReport.rating.isnot(None),
-        )
+        ).filter(ResearchReport.rating != "", ResearchReport.rating.isnot(None))
         if stock_code:
             query = query.filter(ResearchReport.stock_code == stock_code)
-
         results = query.group_by(ResearchReport.rating).all()
         return {r.rating: r.count for r in results if r.rating}
 
     def get_daily_stats(self, days: int = 30) -> list:
-        """获取每日研报数量统计"""
         start_date = date.today() - timedelta(days=days)
         results = (
-            self.db.query(
-                ResearchReport.publish_date,
-                func.count(ResearchReport.id).label("count"),
-            )
+            self.db.query(ResearchReport.publish_date, func.count(ResearchReport.id).label("count"))
             .filter(ResearchReport.publish_date >= start_date)
             .group_by(ResearchReport.publish_date)
             .order_by(ResearchReport.publish_date)
@@ -322,13 +284,7 @@ class ReportService:
         return [{"date": str(r.publish_date), "count": r.count} for r in results]
 
     def get_org_list(self) -> list:
-        """获取所有机构列表"""
-        results = (
-            self.db.query(ResearchReport.org_name)
-            .distinct()
-            .order_by(ResearchReport.org_name)
-            .all()
-        )
+        results = self.db.query(ResearchReport.org_name).distinct().order_by(ResearchReport.org_name).all()
         return [r.org_name for r in results if r.org_name]
 
     def update_ai_summary(self, report_id: int, summary: str) -> bool:

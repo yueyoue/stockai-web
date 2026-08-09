@@ -2,32 +2,20 @@
 {% block content %}
 <!-- 搜索框 -->
 <div class="card mb-6">
-    <div class="flex space-x-2">
-        <input id="stock-input" type="text" placeholder="输入股票代码或名称搜索，如 600519 或 贵州茅台" 
+    <form onsubmit="goStock(); return false;" class="flex space-x-2">
+        <input id="stock-input" type="text" placeholder="输入股票代码或名称，如 600519 或 贵州茅台" 
                class="flex-1 bg-gray-800 border border-gray-600 rounded px-4 py-3 text-white focus:outline-none focus:border-blue-500 text-lg"
                oninput="searchStock(this.value)" autocomplete="off">
-        <button onclick="goStock()" class="bg-blue-600 hover:bg-blue-700 px-8 py-3 rounded font-medium text-lg">查询</button>
-    </div>
+        <button type="submit" class="bg-blue-600 hover:bg-blue-700 px-8 py-3 rounded font-medium text-lg">查询</button>
+    </form>
     <div id="search-results" class="mt-2 hidden"></div>
 </div>
 
 <!-- 大盘指数 -->
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-    <div class="card">
-        <div class="text-gray-400 text-sm">上证指数</div>
-        <div class="text-2xl font-bold text-red-500">3,350.00</div>
-        <div class="text-red-500 text-sm">+1.25%</div>
-    </div>
-    <div class="card">
-        <div class="text-gray-400 text-sm">深证成指</div>
-        <div class="text-2xl font-bold text-red-500">10,800.00</div>
-        <div class="text-red-500 text-sm">+0.89%</div>
-    </div>
-    <div class="card">
-        <div class="text-gray-400 text-sm">创业板指</div>
-        <div class="text-2xl font-bold text-green-500">2,150.00</div>
-        <div class="text-green-500 text-sm">-0.32%</div>
-    </div>
+    <div class="card"><div class="text-gray-400 text-sm">上证指数</div><div class="text-2xl font-bold text-red-500">--</div><div class="text-gray-500 text-sm">盘后更新</div></div>
+    <div class="card"><div class="text-gray-400 text-sm">深证成指</div><div class="text-2xl font-bold text-red-500">--</div><div class="text-gray-500 text-sm">盘后更新</div></div>
+    <div class="card"><div class="text-gray-400 text-sm">创业板指</div><div class="text-2xl font-bold text-green-500">--</div><div class="text-gray-500 text-sm">盘后更新</div></div>
 </div>
 
 <!-- 操作区 -->
@@ -35,23 +23,29 @@
     <div class="card">
         <h3 class="text-lg font-semibold mb-4">🔧 数据管理</h3>
         <div class="space-y-3">
-            <button onclick="syncStockList()" class="w-full bg-blue-600 hover:bg-blue-700 py-2 rounded font-medium">
-                📋 同步股票列表
+            <button onclick="syncStockList()" id="btn-sync" class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded font-medium text-lg">
+                📋 同步全A股列表（首次使用必点）
             </button>
-            <div class="text-sm text-gray-400">首次使用需先同步股票列表，后续每日自动更新</div>
+            <div class="text-sm text-gray-400">
+                <p>当前股票数：<span id="stock-count" class="text-blue-400">--</span> 只</p>
+                <p class="mt-1">同步后即可搜索，搜索结果会以下拉框形式显示</p>
+            </div>
         </div>
     </div>
     <div class="card">
-        <h3 class="text-lg font-semibold mb-4">📊 热门股票</h3>
+        <h3 class="text-lg font-semibold mb-4">🔥 热门股票</h3>
         <div id="hot-stocks" class="space-y-2">
-            <div class="flex justify-between items-center p-2 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/600519.SH'">
-                <span>600519 贵州茅台</span>
+            <div class="flex justify-between items-center p-3 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/600519.SH'">
+                <span class="text-blue-400">600519.SH</span><span>贵州茅台</span>
             </div>
-            <div class="flex justify-between items-center p-2 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/300750.SZ'">
-                <span>300750 宁德时代</span>
+            <div class="flex justify-between items-center p-3 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/300750.SZ'">
+                <span class="text-blue-400">300750.SZ</span><span>宁德时代</span>
             </div>
-            <div class="flex justify-between items-center p-2 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/000858.SZ'">
-                <span>000858 五粮液</span>
+            <div class="flex justify-between items-center p-3 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/000858.SZ'">
+                <span class="text-blue-400">000858.SZ</span><span>五粮液</span>
+            </div>
+            <div class="flex justify-between items-center p-3 bg-gray-800 rounded cursor-pointer hover:bg-gray-700" onclick="window.location.href='/stock/601318.SH'">
+                <span class="text-blue-400">601318.SH</span><span>中国平安</span>
             </div>
         </div>
     </div>
@@ -62,30 +56,31 @@
 let searchTimer = null;
 async function searchStock(keyword) {
     const resultsEl = document.getElementById('search-results');
-    if (!keyword || keyword.length < 1) {
+    if (!keyword || keyword.trim().length < 1) {
         resultsEl.classList.add('hidden');
         return;
     }
     clearTimeout(searchTimer);
     searchTimer = setTimeout(async () => {
         try {
-            const res = await fetch(`/api/stock/search?q=${encodeURIComponent(keyword)}`);
+            const res = await fetch(`/api/stock/search?q=${encodeURIComponent(keyword.trim())}`);
             const json = await res.json();
             if (json.data && json.data.length > 0) {
                 resultsEl.innerHTML = json.data.slice(0, 10).map(s =>
-                    `<div class="p-2 hover:bg-gray-700 cursor-pointer rounded flex justify-between" onclick="window.location.href='/stock/${s.code}'">
-                        <span class="text-blue-400">${s.code}</span><span>${s.name}</span>
+                    `<div class="p-3 hover:bg-gray-700 cursor-pointer rounded flex justify-between items-center border-b border-gray-700 last:border-0" onclick="window.location.href='/stock/${s.code}'">
+                        <div><span class="text-blue-400 font-mono mr-3">${s.code}</span><span class="text-gray-200">${s.name}</span></div>
+                        <span class="text-xs text-gray-500">${s.market}</span>
                     </div>`
                 ).join('');
                 resultsEl.classList.remove('hidden');
             } else {
-                resultsEl.innerHTML = '<div class="p-2 text-gray-500">未找到相关股票，请先同步股票列表</div>';
+                resultsEl.innerHTML = '<div class="p-3 text-gray-500">未找到相关股票，请先点击上方按钮同步股票列表</div>';
                 resultsEl.classList.remove('hidden');
             }
         } catch (e) {
             console.error('搜索失败:', e);
         }
-    }, 300);
+    }, 200);
 }
 
 function goStock() {
@@ -93,23 +88,42 @@ function goStock() {
     if (code) window.location.href = '/stock/' + code;
 }
 
-document.getElementById('stock-input').addEventListener('keypress', e => { if (e.key === 'Enter') goStock(); });
+// 点击外部关闭搜索下拉
+document.addEventListener('click', function(e) {
+    const input = document.getElementById('stock-input');
+    const results = document.getElementById('search-results');
+    if (!input.contains(e.target) && !results.contains(e.target)) {
+        results.classList.add('hidden');
+    }
+});
 
 // 同步股票列表
 async function syncStockList() {
-    const btn = event.target;
+    const btn = document.getElementById('btn-sync');
     btn.disabled = true;
-    btn.textContent = '⏳ 同步中...';
+    btn.textContent = '⏳ 同步中，请稍候...';
     try {
         const res = await fetch('/api/stock/sync', { method: 'POST' });
         const json = await res.json();
         alert(json.msg || '同步完成');
+        loadStockCount();
     } catch (e) {
         alert('同步失败: ' + e.message);
     } finally {
         btn.disabled = false;
-        btn.textContent = '📋 同步股票列表';
+        btn.textContent = '📋 同步全A股列表（首次使用必点）';
     }
 }
+
+// 加载股票数量
+async function loadStockCount() {
+    try {
+        const res = await fetch('/api/stock/list');
+        const json = await res.json();
+        document.getElementById('stock-count').textContent = json.total || 0;
+    } catch (e) {}
+}
+
+loadStockCount();
 </script>
 {% endblock %}

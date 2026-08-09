@@ -19,10 +19,11 @@ services:
       - ./sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql
     command: --innodb-buffer-pool-size=256M --mysql-native-password=ON
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
 
   redis:
     image: redis:7-alpine
